@@ -27,18 +27,17 @@ Oczekiwana suma:
 
 ## Co nowego w {{VERSION}}
 
-- **nowy tryb „Wstaw / zastąp strony"** — składanie dokumentu z kilku PDF-ów: dla każdego
-  pliku wybierasz, po której stronie go wstawić albo jaki zakres stron zastąpić (numery
-  odnoszą się do oryginału),
-- **numeracja po złożeniu jest opcjonalna** — checkbox; bez numeracji powstaje
-  `nazwa_zlozony.pdf`, z numeracją `nazwa_numerowany.pdf`,
-- **dokument główny można przeciągnąć** — nie trzeba wybierać go z dysku,
-- **tryb folderu** — lista plików z postępem „3 / 12" i statusem każdego pliku, odporność
-  na błędy, podpowiedź o plikach w podfolderach,
-- **jedna instancja programu** — uruchomienie nowszej wersji zamyka poprzednią kopię,
-  numer wersji widać w tytule karty i stopce,
-- **poprawki** — brak okna błędu po przeciągnięciu pliku na EXE oraz brak uszkadzania
-  czcionek oryginalnego dokumentu.
+- **poprawka: brak przycisku przy wyłączonej numeracji** — panel ustawień numeracji jest
+  ukrywany, więc przycisk „Wstaw bez numeracji" przeniesiono do panelu składania;
+  akcja jest zawsze dostępna,
+- **pasek postępu w trybie składania** — widoczny także wtedy, gdy numeracja jest wyłączona,
+- **ustawienia numeracji nie są walidowane, gdy numeracja jest wyłączona**,
+- składanie dokumentów: dla każdego pliku osobno „wstaw po stronie N" albo „zastąp
+  zakres stron" (numery odnoszą się do oryginału),
+- opcjonalna numeracja po złożeniu: `nazwa_zlozony.pdf` (bez numerów) lub
+  `nazwa_numerowany.pdf`,
+- tryb folderu z listą plików i postępem „3 / 12", jedna instancja programu,
+- wersja widoczna w tytule karty i stopce.
 
 ## Najważniejsze funkcje
 

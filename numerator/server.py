@@ -470,8 +470,14 @@ def _make_handler(app: LocalApp):
                     replace_to=_int_field(entry, "replace_to", 1),
                 ))
 
-            options = NumberOptions.from_dict(data.get("options"))
-            number = bool(data.get("number", True))
+            number_value = data.get("number", True)
+            if isinstance(number_value, str):
+                number = number_value.strip().lower() not in ("0", "false", "no", "off", "")
+            else:
+                number = bool(number_value)
+            options = (
+                NumberOptions.from_dict(data.get("options")) if number else NumberOptions()
+            )
             result = splice_pdfs(main, operations, options, number=number)
             log.info("Złożono dokument: %s", result.describe())
             numbered = result.numbered

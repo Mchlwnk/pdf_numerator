@@ -352,6 +352,26 @@ def main() -> int:
             status, _, body = call(base + "/api/splice", payload={
                 "main": str(splice_main),
                 "inserts": [{"path": staged_insert["path"], "mode": "insert",
+                             "after_page": 2}],
+                "number": "false",
+            })
+            textual = json.loads(body)
+            check("splice: 'false' jako tekst", textual.get("numbered") is False,
+                  body[:200])
+
+            status, _, body = call(base + "/api/splice", payload={
+                "main": str(splice_main),
+                "inserts": [{"path": staged_insert["path"], "mode": "insert",
+                             "after_page": 1}],
+                "number": False,
+                "options": {"template": "{nieznany}"},
+            })
+            check("splice bez numeracji ignoruje ustawienia numeracji",
+                  status == 200 and json.loads(body).get("numbered") is False, body[:200])
+
+            status, _, body = call(base + "/api/splice", payload={
+                "main": str(splice_main),
+                "inserts": [{"path": staged_insert["path"], "mode": "insert",
                              "after_page": 99}],
             })
             check("splice: pozycja poza dokumentem", status == 400, str(status))

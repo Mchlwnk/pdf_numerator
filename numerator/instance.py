@@ -40,7 +40,14 @@ def write_instance(port: int, token: str) -> None:
         pass
 
 
-def clear_instance() -> None:
+def clear_instance(port: int | None = None, token: str | None = None) -> None:
+    """Usuwa plik instancji; z portem/tokenem - tylko jeśli nadal opisuje tę instancję."""
+    if port is not None:
+        data = read_instance()
+        if data and data.get("port") != port:
+            return
+        if data and token is not None and data.get("token") != token:
+            return
     try:
         instance_file().unlink()
     except OSError:

@@ -241,7 +241,7 @@ def run_ui(args: argparse.Namespace) -> int:
         log.info("Przerwano z klawiatury")
     finally:
         app.stop()
-        clear_instance()
+        clear_instance(app.port, app.token)
         dialogs.close()
     return 0
 

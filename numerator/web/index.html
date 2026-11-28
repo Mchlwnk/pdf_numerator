@@ -405,6 +405,15 @@
       </div>
 
       <div class="composer-summary" id="spliceSummary">Wybierz dokument główny i pliki do wstawienia.</div>
+
+      <div class="progress hidden" id="spliceProgress">
+        <div class="bar"></div>
+        <span id="spliceProgressText">Składam dokument...</span>
+      </div>
+
+      <div class="actions" id="spliceActions">
+        <button class="primary" id="spliceRunBtn" disabled>Złóż dokument</button>
+      </div>
     </section>
   </div>
 
@@ -545,7 +554,7 @@
         </details>
       </div>
 
-      <div class="actions">
+      <div class="actions" id="optionsActions">
         <button class="primary" id="runBtn" disabled>Ponumeruj strony</button>
       </div>
       <div class="progress hidden" id="progress">
@@ -646,6 +655,7 @@
     previewSeq: 0,
     jobId: null,
     jobTimer: null,
+    spliceReady: false,
     splice: { main: null, inserts: [], mode: "insert" },
     lastResult: null
   };
@@ -660,6 +670,7 @@
   var fileInput = el("fileInput");
   var workspace = el("workspace");
   var runBtn = el("runBtn");
+  var spliceRunBtn = el("spliceRunBtn");
   var previewImg = el("previewImg");
   var previewLoading = el("previewLoading");
   var previewEmpty = el("previewEmpty");
@@ -910,6 +921,8 @@
     el("spliceBlock").classList.toggle("hidden", mode !== "splice");
     el("previewCard").classList.toggle("hidden", mode !== "file");
     el("folderPanel").classList.toggle("hidden", mode !== "folder");
+    el("optionsActions").classList.toggle("hidden", mode === "splice");
+    el("spliceActions").classList.toggle("hidden", mode !== "splice");
     workspace.classList.toggle("single", mode === "splice");
     el("againBtn").classList.toggle("hidden", mode !== "file");
 
@@ -935,7 +948,9 @@
       var onlyInsert = modes.length > 0 && modes.every(function (item) { return item === "insert"; });
       var onlyReplace = modes.length > 0 && modes.every(function (item) { return item === "replace"; });
       var verb = onlyReplace ? "Zastąp" : (onlyInsert ? "Wstaw" : "Złóż");
-      runBtn.textContent = numbering ? verb + " i ponumeruj" : verb + " bez numeracji";
+      var label = numbering ? verb + " i ponumeruj" : verb + " bez numeracji";
+      runBtn.textContent = label;
+      spliceRunBtn.textContent = label;
     } else {
       runBtn.textContent = "Ponumeruj strony";
     }
@@ -1501,8 +1516,10 @@
     box.textContent = text;
     if (ready) box.classList.add("ready");
 
+    state.spliceReady = ready;
     if (state.mode === "splice") {
       workspace.classList.toggle("hidden", !(ready && numbering));
+      spliceRunBtn.disabled = state.busy || !ready;
       runBtn.disabled = state.busy || !ready;
     }
     updateRunLabel();
@@ -1798,8 +1815,13 @@
   function setBusy(busy, text) {
     state.busy = busy;
     dropzone.classList.toggle("busy", busy);
-    el("progress").classList.toggle("hidden", !busy);
-    if (text) el("progressText").textContent = text;
+    var inSplice = state.mode === "splice";
+    el("progress").classList.toggle("hidden", !busy || inSplice);
+    el("spliceProgress").classList.toggle("hidden", !busy || !inSplice);
+    if (text) {
+      el("progressText").textContent = text;
+      el("spliceProgressText").textContent = text;
+    }
     document.querySelectorAll("button").forEach(function (button) {
       if (button !== runBtn) button.disabled = busy;
     });
@@ -1807,6 +1829,7 @@
       : state.mode === "folder" ? (!!state.folder && state.folder.pdf_count > 0)
       : !!(state.splice.main && state.splice.inserts.length);
     runBtn.disabled = busy || !ready;
+    spliceRunBtn.disabled = busy || !state.spliceReady;
     prevBtn.disabled = busy || !state.previewTotal || (state.previewPage || 1) <= 1;
     nextBtn.disabled = busy || !state.previewTotal || state.previewPage >= state.previewTotal;
   }
@@ -1984,6 +2007,7 @@
   }
 
   runBtn.addEventListener("click", run);
+  spliceRunBtn.addEventListener("click", run);
   el("againBtn").addEventListener("click", function () { resetFile(); pickNative(); });
 
   el("revealBtn").addEventListener("click", function () {

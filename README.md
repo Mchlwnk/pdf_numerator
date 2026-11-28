@@ -97,8 +97,8 @@ Weryfikacja pliku (PowerShell):
 Get-FileHash .\PDFNumerator.exe -Algorithm SHA256
 ```
 
-Suma kontrolna jest podana w opisie wydania (dla 0.5.2:
-`AEE4576C627C645F2B98E2595559D28DB840073BCC3B90EE9783D2C2B0D28DCB`).
+Suma kontrolna jest podana w opisie wydania (dla 0.5.3:
+`532BE252B0B3A4A3CFCFB6F2B647139B228C4F2119B6A30D961CBAE26F5802E2`).
 
 ## Budowanie pliku EXE
 
