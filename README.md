@@ -25,6 +25,8 @@ Kod na licencji MIT, całość (z PyMuPDF) na AGPL-3.0 — szczegóły w [LICENS
   albo według własnych numerów stron (każdy zakres = jeden plik),
 - **usuwanie stron** - usuń wybrane strony (np. `3,5-7`) albo co X-tą stronę; wynik można
   od razu ponumerować,
+- **prosty edytor tekstu** - kliknij fragment na podglądzie i popraw go albo dodaj własny
+  napis; stary tekst naprawdę znika z warstwy tekstowej, a linie i obrazy zostają.
 - **style cyfr** - arabskie, rzymskie (`i, ii, III`) i litery (`a, b`), także **osobna
   numeracja dodatku** (np. treść 1–20, dodatek i–v),
 - **maskowanie starego numeru** - biały prostokąt w miejscu nowego numeru,
@@ -61,7 +63,7 @@ python launcher.py "raport.pdf" --quiet   # bez okien, tylko kod wyjścia
 
 ## Interfejs
 
-Dwa tryby pracy (przełącznik u góry):
+Tryby pracy (przełącznik u góry):
 
 - **Jeden plik** — wybór z dysku lub przeciągnięcie. Wynik zapisywany jest obok oryginału,
   a plik przeciągnięty (bez znanej ścieżki) trafia do folderu **Pobrane**.
@@ -91,6 +93,12 @@ i w stopce strony.
   2, 4, 6…). Checkbox „numeruj strony po usunięciu” pozwala od razu ponumerować wynik;
   bez numeracji powstaje `nazwa_bez-stron.pdf`, z numeracją `nazwa_numerowany.pdf`.
   Program nie pozwoli usunąć wszystkich stron.
+- **Edytuj PDF** — klikasz fragment tekstu na podglądzie strony i wpisujesz nową treść.
+  Stary fragment jest **naprawdę usuwany** z warstwy tekstowej (redakcja), a linie, tabele
+  i obrazy w tle zostają. Drugi tryb („Dodaj tekst”) pozwala wstawić własny napis
+  w wybranym miejscu, z wybranym rozmiarem i kolorem. Każdą zmianę można cofnąć
+  (do 30 kroków) albo odrzucić wszystkie. Zapis tworzy `nazwa_edytowany.pdf` obok
+  oryginału. To celowo prosty edytor — bez przesuwania obiektów i edycji skanów.
 
 W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
 kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,
@@ -137,6 +145,7 @@ numerator/
   assemble.py  # wstawianie i zastępowanie stron (składanie dokumentu)
   split.py     # dzielenie dokumentu na kilka plików
   remove.py    # usuwanie stron
+  editor.py    # prosty edytor tekstu: redakcja fragmentów, dodawanie napisów, cofanie
   options.py   # NumberOptions, zakresy stron, style cyfr, walidacja i szablony
   paths.py     # nazwy plików wynikowych, ochrona oryginału
   batch.py     # numerowanie całego folderu + raport
@@ -183,6 +192,10 @@ python tests\test_instance.py
 
 - PDF zabezpieczony hasłem — program zgłasza błąd i prosi o usunięcie zabezpieczenia.
 - Dokumenty PDF/A i tagowane: dodana warstwa tekstowa może naruszyć zgodność z PDF/A.
+- **Edytor** nie prowadzi OCR: w skanach bez warstwy tekstowej nie ma czego poprawiać
+  (można tylko dodać nowy napis). Podmiana dotyczy całego klikniętego fragmentu; tekst
+  nie „przepływa” do kolejnych linii. Gdy oryginalna czcionka nie jest dostępna, edytor
+  używa podobnej czcionki bazowej (Helvetica/Times/Courier) albo DejaVu Sans.
 - Maskowanie zakrywa **obraz** starego numeru; tekst pozostaje w treści PDF (jest tylko
   niewidoczny), więc wyszukiwanie może go jeszcze znaleźć.
 - Niepodpisany plik EXE może przy pierwszym uruchomieniu wywołać ostrzeżenie SmartScreen.

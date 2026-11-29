@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
 import tempfile
@@ -479,7 +480,157 @@ def main() -> int:
             check("remove: wynik z sesji do pobrania",
                   status == 200 and body[:5] == b"%PDF-", str(status))
 
-            print("[11] probka napisu")
+            print("[11] edytor PDF przez API")
+            editor_src = tmp / "edycja.pdf"
+            editor_doc = pymupdf.open()
+            editor_first = editor_doc.new_page(width=420, height=300)
+            editor_first.insert_text((60, 80), "Faktura nr 123/2026", fontsize=16)
+            editor_first.draw_line((55, 128), (365, 128), color=(0.6, 0.6, 0.6), width=0.8)
+            editor_second = editor_doc.new_page(width=420, height=300)
+            editor_second.insert_text((60, 80), "Druga strona", fontsize=16)
+            editor_doc.save(editor_src)
+            editor_doc.close()
+
+            status, _, body = call(base + "/api/editor/open", payload={"path": str(editor_src)})
+            opened = json.loads(body)
+            opened_page = opened.get("page", {})
+            check("edytor: otwarcie", status == 200 and opened.get("ok") is True, body[:200])
+            check("edytor: nazwa i strony",
+                  opened.get("name") == "edycja.pdf" and opened.get("page_count") == 2,
+                  str(opened.get("name")))
+            check("edytor: obraz PNG",
+                  base64.b64decode(opened_page.get("image", ""))[:4] == b"\x89PNG",
+                  str(opened_page.get("image", ""))[:12])
+            check("edytor: fragmenty na stronie",
+                  [span["text"] for span in opened_page.get("spans", [])] ==
+                  ["Faktura nr 123/2026"], str(opened_page.get("spans")))
+            check("edytor: brak cofania", opened_page.get("can_undo") is False)
+
+            invoice_span = opened_page["spans"][0]
+            status, _, body = call(base + "/api/editor/replace", payload={
+                "page": 1,
+                "rect": invoice_span["bbox"],
+                "origin": invoice_span["origin"],
+                "font_size": invoice_span["size"],
+                "color": invoice_span["color"],
+                "font": invoice_span["font"],
+                "text": "Faktura nr 999/2026",
+            })
+            replaced = json.loads(body)
+            replaced_texts = [span["text"] for span in replaced["page"]["spans"]]
+            check("edytor: podmiana", status == 200 and
+                  "Faktura nr 999/2026" in replaced_texts, body[:200])
+            check("edytor: stary tekst usunięty",
+                  "Faktura nr 123/2026" not in replaced_texts, str(replaced_texts))
+            check("edytor: cofanie po podmianie",
+                  replaced["page"]["can_undo"] is True)
+
+            status, _, body = call(base + "/api/editor/page", payload={"page": 2})
+            second_page = json.loads(body)
+            check("edytor: druga strona", status == 200 and
+                  [span["text"] for span in second_page["page"]["spans"]] ==
+                  ["Druga strona"], body[:200])
+
+            status, _, body = call(base + "/api/editor/add", payload={
+                "page": 1, "x": 80, "y": 220, "text": "Dodany napis",
+                "font_size": 13, "color": "#112233",
+            })
+            added = json.loads(body)
+            added_spans = [span for span in added["page"]["spans"]
+                           if span["text"] == "Dodany napis"]
+            check("edytor: dodawanie tekstu", status == 200 and len(added_spans) == 1,
+                  body[:200])
+            check("edytor: kolor dodanego tekstu",
+                  added_spans and added_spans[0]["color"] == "#112233",
+                  str(added_spans[:1]))
+
+            status, _, body = call(base + "/api/editor/save", payload={})
+            editor_saved = json.loads(body)
+            check("edytor: zapis", status == 200 and editor_saved.get("ok") is True, body[:200])
+            check("edytor: nazwa wyniku",
+                  editor_saved.get("output_name") == "edycja_edytowany.pdf",
+                  str(editor_saved.get("output_name")))
+            check("edytor: wynik poza sesją", editor_saved.get("staged") is False)
+            check("edytor: liczba zmian", editor_saved.get("edits") == 2,
+                  str(editor_saved.get("edits")))
+            with pymupdf.open(editor_saved["output"]) as check_doc:
+                saved_text = check_doc[0].get_text()
+                check("edytor: zapisany tekst",
+                      "Faktura nr 999/2026" in saved_text and
+                      "Dodany napis" in saved_text and
+                      "Faktura nr 123/2026" not in saved_text, repr(saved_text))
+                check("edytor: zapisana linia",
+                      len(check_doc[0].get_drawings()) >= 1,
+                      str(len(check_doc[0].get_drawings())))
+
+            status, _, body = call(base + "/api/editor/save", payload={})
+            editor_saved_again = json.loads(body)
+            check("edytor: drugi zapis nie nadpisuje",
+                  editor_saved_again.get("output_name") == "edycja_edytowany_2.pdf",
+                  str(editor_saved_again.get("output_name")))
+
+            status, _, body = call(base + "/api/editor/undo", payload={"page": 1})
+            undone = json.loads(body)
+            undone_texts = [span["text"] for span in undone["page"]["spans"]]
+            check("edytor: cofanie przez API", status == 200 and
+                  undone.get("undone") is True and "Dodany napis" not in undone_texts,
+                  body[:200])
+
+            status, _, body = call(base + "/api/editor/reset", payload={"page": 1})
+            reset_page = json.loads(body)
+            reset_texts = [span["text"] for span in reset_page["page"]["spans"]]
+            check("edytor: reset przez API",
+                  status == 200 and "Faktura nr 123/2026" in reset_texts and
+                  reset_page["page"]["can_undo"] is False, body[:200])
+
+            status, _, body = call(base + "/api/editor/page", payload={"page": 99})
+            check("edytor: zła strona odrzucona", status == 400, str(status))
+            status, _, body = call(base + "/api/editor/add", payload={
+                "page": 1, "x": 10, "y": 10, "text": "   ",
+            })
+            check("edytor: pusty tekst odrzucony", status == 400, str(status))
+            status, _, body = call(base + "/api/editor/replace", payload={
+                "page": 1, "text": "X", "font_size": 12,
+            })
+            check("edytor: brak prostokąta odrzucony", status == 400, str(status))
+
+            staged_bytes = editor_src.read_bytes()
+            status, _, body = call(
+                base + "/api/stage?name=" + urllib.parse.quote("z sesji.pdf"),
+                raw=staged_bytes, content_type="application/pdf",
+            )
+            staged_info = json.loads(body)
+            check("edytor: plik z sesji przygotowany", status == 200 and
+                  staged_info.get("staged") is True, body[:200])
+            status, _, body = call(base + "/api/editor/open",
+                                   payload={"path": staged_info["path"]})
+            staged_opened = json.loads(body)
+            check("edytor: otwarcie pliku z sesji", status == 200 and
+                  staged_opened.get("staged") is True, body[:200])
+            staged_span = staged_opened["page"]["spans"][0]
+            status, _, body = call(base + "/api/editor/replace", payload={
+                "page": 1, "rect": staged_span["bbox"], "origin": staged_span["origin"],
+                "font_size": staged_span["size"], "text": "Z sesji 777/2026",
+            })
+            check("edytor: podmiana w pliku z sesji", status == 200, str(status))
+            status, _, body = call(base + "/api/editor/save", payload={})
+            staged_saved = json.loads(body)
+            check("edytor: zapis pliku z sesji", status == 200 and
+                  staged_saved.get("staged") is True and
+                  staged_saved.get("output_name") == "z sesji_edytowany.pdf",
+                  body[:200])
+            status, headers, body = call(base + "/api/download",
+                                         payload={"path": staged_saved["output"]})
+            check("edytor: wynik z sesji do pobrania",
+                  status == 200 and headers.get("Content-Type") == "application/pdf" and
+                  body[:5] == b"%PDF-", str(status))
+
+            status, _, body = call(base + "/api/editor/close", payload={})
+            check("edytor: zamknięcie sesji", status == 200, str(status))
+            status, _, body = call(base + "/api/editor/page", payload={"page": 1})
+            check("edytor: brak sesji po zamknięciu", status == 400, str(status))
+
+            print("[12] probka napisu")
             status, headers, body = call(base + "/api/label-sample", payload={
                 "path": str(style_src),
                 "options": {"style": "roman", "template": "Strona {n} z {total}"},
@@ -495,13 +646,13 @@ def main() -> int:
             })
             check("probka dla pominiętej strony to blad", status == 400, str(status))
 
-            print("[12] wybor pliku bez Tk i 404")
+            print("[13] wybor pliku bez Tk i 404")
             status, _, body = call(base + "/api/pick", payload={})
             check("pick bez Tk -> 501", status == 501, str(status))
             status, _, body = call(base + "/api/nieznany", payload={})
             check("nieznany endpoint", status == 404, str(status))
 
-            print("[13] zamkniecie")
+            print("[14] zamkniecie")
             status, _, body = call(base + "/api/quit", payload={})
             check("quit ok", status == 200 and json.loads(body)["ok"] is True)
         finally:

@@ -203,6 +203,68 @@
   .filelist li.error { background: #fdf3f2; }
   .filelist li.error .out { color: var(--err); }
 
+  .editor-workspace {
+    display: grid; grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 20px; align-items: start; margin-top: 20px;
+  }
+  .editor-canvas { padding: 14px 14px 18px; }
+  .editor-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .editor-tools { display: flex; gap: 6px; }
+  .editor-tools .chip.active {
+    border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark);
+  }
+  .editor-nav { display: flex; align-items: center; gap: 6px; }
+  .editor-nav .pages { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
+  .editor-stage {
+    position: relative; display: grid; place-items: center; min-height: 320px;
+    background: #eceef4; border-radius: 10px; padding: 12px; overflow: hidden;
+  }
+  .editor-page {
+    position: relative; display: inline-block; max-width: 100%; line-height: 0;
+    background: #fff; box-shadow: 0 2px 10px rgba(16, 24, 40, .16); border-radius: 2px;
+  }
+  .editor-page img {
+    display: block; max-width: 100%; max-height: 72vh; width: auto; height: auto;
+    background: #fff;
+  }
+  .editor-spans { position: absolute; inset: 0; }
+  .editor-spans.hidden { display: none !important; }
+  .editor-span {
+    position: absolute; border-radius: 2px; cursor: pointer; outline: 1px solid transparent;
+    transition: background .1s, outline-color .1s;
+  }
+  .editor-span:hover { background: rgba(79, 70, 229, .16); outline-color: rgba(79, 70, 229, .55); }
+  .editor-span.selected { background: rgba(79, 70, 229, .22); outline: 2px solid var(--accent); }
+  .editor-marker {
+    position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+    border-radius: 50%; border: 2px solid var(--accent);
+    background: rgba(79, 70, 229, .15); pointer-events: none;
+  }
+  .editor-loading {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: rgba(236, 238, 244, .75); color: var(--muted); font-size: 12.5px;
+    backdrop-filter: blur(1px);
+  }
+  .editor-panel { padding: 18px 20px 20px; }
+  .editor-panel h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0 0 16px;
+  }
+  .editor-selected {
+    font-size: 12.5px; color: var(--muted); background: #f7f8fc;
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+    margin-bottom: 14px; word-break: break-word; line-height: 1.45;
+  }
+  .editor-selected.ready { background: var(--accent-soft); border-color: #dcdffb; color: var(--ink); }
+  .editor-selected strong { color: var(--ink); }
+  .editor-panel-foot { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+  .editor-panel-foot .actions { margin-top: 8px; display: flex; gap: 8px; }
+  .editor-panel-foot .actions button { flex: 1; padding-left: 10px; padding-right: 10px; }
+  .editor-panel-foot .actions .primary { width: auto; }
+
   .preview { position: sticky; top: 20px; padding: 16px; }
   .preview-head {
     display: flex; align-items: baseline; justify-content: space-between;
@@ -315,6 +377,7 @@
   .hidden { display: none !important; }
   @media (max-width: 900px) {
     .workspace { grid-template-columns: 1fr; }
+    .editor-workspace { grid-template-columns: 1fr; }
     .preview { position: static; order: -1; }
     .preview-frame img { max-height: 340px; }
   }
@@ -328,8 +391,8 @@
 </header>
 
 <main>
-  <h1>Ponumeruj strony PDF</h1>
-  <p class="lead">Program zapisuje kopię z numerami obok oryginału. Oryginały zostają nietknięte.</p>
+  <h1 id="pageTitle">Ponumeruj strony PDF</h1>
+  <p class="lead" id="pageLead">Program zapisuje kopię z numerami obok oryginału. Oryginały zostają nietknięte.</p>
 
   <div class="modes" role="tablist" aria-label="Tryb pracy">
     <button class="mode active" id="modeFile" role="tab" aria-selected="true">Jeden plik</button>
@@ -337,6 +400,7 @@
     <button class="mode" id="modeSplice" role="tab" aria-selected="false">Wstaw / zastąp strony</button>
     <button class="mode" id="modeSplit" role="tab" aria-selected="false">Podziel PDF</button>
     <button class="mode" id="modeRemove" role="tab" aria-selected="false">Usuń strony</button>
+    <button class="mode" id="modeEditor" role="tab" aria-selected="false">Edytuj PDF</button>
   </div>
 
   <!-- tryb: jeden plik -->
@@ -551,6 +615,108 @@
         <button class="primary" id="removeRunBtn" disabled>Usuń strony</button>
       </div>
     </section>
+  </div>
+
+  <!-- tryb: edytuj PDF -->
+  <div id="editorBlock" class="hidden">
+    <section class="card composer">
+      <h2>Popraw tekst w PDF</h2>
+
+      <div class="field">
+        <span class="label">Dokument</span>
+        <div class="dropzone compact" id="editorDropzone" tabindex="0" role="button"
+             aria-label="Wybierz lub przeciągnij PDF do edycji">
+          <div class="dz-title" id="editorDropTitle">Przeciągnij PDF tutaj</div>
+          <div class="dz-sub" id="editorDropSub">albo kliknij, aby wybrać z dysku</div>
+        </div>
+        <input type="file" id="editorFileInput" accept="application/pdf,.pdf" class="hidden">
+        <div class="hint">Oryginał zostaje nietknięty — zapis utworzy kopię <code>nazwa_edytowany.pdf</code>.</div>
+      </div>
+    </section>
+
+    <div class="editor-workspace hidden" id="editorWorkspace">
+      <section class="card editor-canvas">
+        <div class="editor-toolbar">
+          <div class="editor-tools" role="group" aria-label="Narzędzie edycji">
+            <button class="chip active" id="editorSelectTool" aria-pressed="true">Popraw tekst</button>
+            <button class="chip" id="editorAddTool" aria-pressed="false">Dodaj tekst</button>
+          </div>
+          <div class="editor-nav">
+            <button class="icon-btn" id="editorPrev" aria-label="Poprzednia strona" disabled>‹</button>
+            <span class="pages" id="editorPageLabel">–</span>
+            <button class="icon-btn" id="editorNext" aria-label="Następna strona" disabled>›</button>
+          </div>
+        </div>
+        <div class="editor-stage" id="editorStage">
+          <div class="editor-page" id="editorPage">
+            <img id="editorImg" alt="Podgląd strony PDF">
+            <div class="editor-spans" id="editorSpans"></div>
+            <div class="editor-marker hidden" id="editorMarker"></div>
+          </div>
+          <div class="editor-loading hidden" id="editorLoading">renderuję…</div>
+        </div>
+        <div class="hint" id="editorHint">Kliknij fragment tekstu, aby go poprawić.</div>
+      </section>
+
+      <aside class="card editor-panel">
+        <h2>Edycja</h2>
+
+        <div id="editorSelectPanel">
+          <div class="editor-selected" id="editorSelectedInfo">Kliknij fragment tekstu na stronie.</div>
+          <div class="field">
+            <label class="label" for="editorText">Nowy tekst</label>
+            <input type="text" id="editorText" autocomplete="off" spellcheck="false" disabled>
+            <div class="hint">Puste pole usunie zaznaczony fragment.</div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label class="label" for="editorColor">Kolor tekstu</label>
+              <input type="color" id="editorColor" value="#000000">
+            </div>
+          </div>
+          <label class="checkline">
+            <input type="checkbox" id="editorFit" checked>
+            <span>zmniejsz czcionkę, jeśli nowy tekst jest dłuższy od starego</span>
+          </label>
+          <div class="actions">
+            <button class="primary" id="editorReplaceBtn" disabled>Zamień tekst</button>
+          </div>
+        </div>
+
+        <div id="editorAddPanel" class="hidden">
+          <div class="field">
+            <label class="label" for="editorAddText">Tekst do dodania</label>
+            <input type="text" id="editorAddText" autocomplete="off" spellcheck="false"
+                   placeholder="np. podpis, data, adnotacja">
+          </div>
+          <div class="row">
+            <div class="field">
+              <label class="label" for="editorFontSize">Rozmiar (pt)</label>
+              <input type="number" id="editorFontSize" min="4" max="72" step="0.5" value="12">
+            </div>
+            <div class="field">
+              <label class="label" for="editorAddColor">Kolor tekstu</label>
+              <input type="color" id="editorAddColor" value="#000000">
+            </div>
+          </div>
+          <div class="editor-selected" id="editorAddPoint">Kliknij miejsce na stronie, w którym ma pojawić się tekst.</div>
+          <div class="actions">
+            <button class="primary" id="editorAddBtn" disabled>Dodaj tekst</button>
+          </div>
+        </div>
+
+        <div class="editor-panel-foot">
+          <div class="actions">
+            <button class="secondary" id="editorUndoBtn" disabled>Cofnij</button>
+            <button class="secondary" id="editorResetBtn" disabled>Odrzuć zmiany</button>
+          </div>
+          <div class="actions">
+            <button class="primary" id="editorSaveBtn" disabled>Zapisz kopię</button>
+          </div>
+          <div class="hint" id="editorStatus">Bez zapisanych zmian.</div>
+        </div>
+      </aside>
+    </div>
   </div>
 
   <div class="workspace hidden" id="workspace">
@@ -798,6 +964,10 @@
     splice: { main: null, inserts: [], mode: "insert" },
     split: { path: null, name: null, pages: null },
     remove: { path: null, name: null, pages: null },
+    editor: {
+      path: null, name: null, pages: null, staged: false,
+      page: null, tool: "select", selected: null, addPoint: null, edits: 0
+    },
     lastResult: null
   };
   var canPick = false;
@@ -1088,31 +1258,47 @@
     el("modeSplice").classList.toggle("active", mode === "splice");
     el("modeSplit").classList.toggle("active", mode === "split");
     el("modeRemove").classList.toggle("active", mode === "remove");
+    el("modeEditor").classList.toggle("active", mode === "editor");
     el("modeFile").setAttribute("aria-selected", mode === "file" ? "true" : "false");
     el("modeFolder").setAttribute("aria-selected", mode === "folder" ? "true" : "false");
     el("modeSplice").setAttribute("aria-selected", mode === "splice" ? "true" : "false");
     el("modeSplit").setAttribute("aria-selected", mode === "split" ? "true" : "false");
     el("modeRemove").setAttribute("aria-selected", mode === "remove" ? "true" : "false");
+    el("modeEditor").setAttribute("aria-selected", mode === "editor" ? "true" : "false");
     el("fileBlock").classList.toggle("hidden", mode !== "file");
     el("folderBlock").classList.toggle("hidden", mode !== "folder");
     el("spliceBlock").classList.toggle("hidden", mode !== "splice");
     el("splitBlock").classList.toggle("hidden", mode !== "split");
     el("removeBlock").classList.toggle("hidden", mode !== "remove");
+    el("editorBlock").classList.toggle("hidden", mode !== "editor");
     el("previewCard").classList.toggle("hidden", mode !== "file");
     el("folderPanel").classList.toggle("hidden", mode !== "folder");
     el("optionsActions").classList.toggle(
-      "hidden", mode === "splice" || mode === "split" || mode === "remove"
+      "hidden", mode === "splice" || mode === "split" || mode === "remove" ||
+      mode === "editor"
     );
     el("spliceActions").classList.toggle("hidden", mode !== "splice");
     el("splitActions").classList.toggle("hidden", mode !== "split");
     el("removeActions").classList.toggle("hidden", mode !== "remove");
-    workspace.classList.toggle("single", mode === "splice" || mode === "split" || mode === "remove");
+    workspace.classList.toggle("single", mode === "splice" || mode === "split" ||
+                                           mode === "remove" || mode === "editor");
     el("againBtn").classList.toggle("hidden", mode !== "file");
+
+    if (mode === "editor") {
+      el("pageTitle").textContent = "Edytuj tekst w PDF";
+      el("pageLead").textContent = "Popraw fragmenty tekstu albo dodaj własny napis. " +
+        "Oryginał zostaje nietknięty, a zapis tworzy kopię.";
+    } else {
+      el("pageTitle").textContent = "Ponumeruj strony PDF";
+      el("pageLead").textContent = "Program zapisuje kopię z numerami obok oryginału. " +
+        "Oryginały zostają nietknięte.";
+    }
 
     var ready = mode === "file" ? !!state.path
       : mode === "folder" ? !!state.folder
       : mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
       : mode === "split" ? !!state.split.path
+      : mode === "editor" ? !!state.editor.page
       : !!state.remove.path;
     var showWorkspace = mode === "file" ? !!state.path
       : mode === "folder" ? !!state.folder
@@ -1131,6 +1317,7 @@
     updateRunLabel();
     schedulePreview(0);
     scheduleSave();
+    if (mode === "editor") updateEditorControls();
   }
 
   function updateRunLabel() {
@@ -1284,6 +1471,10 @@
       }
       if (state.mode === "remove") {
         setRemoveFromFile(file);
+        return;
+      }
+      if (state.mode === "editor") {
+        setEditorFromFile(file);
         return;
       }
       if (state.mode !== "file") setMode("file");
@@ -1442,6 +1633,11 @@
   el("modeRemove").addEventListener("click", function () {
     setMode("remove");
     applyRemoveMode();
+  });
+  el("modeEditor").addEventListener("click", function () {
+    setMode("editor");
+    setEditorTool(state.editor.tool);
+    if (state.editor.page) updateEditorControls();
   });
 
   // --- wstaw / zastąp strony ------------------------------------------------
@@ -2556,9 +2752,430 @@
     scheduleSave();
   });
 
+  // --- edytor PDF -----------------------------------------------------------
+  function editorNumber(value) {
+    var number = parseFloat(value);
+    if (!isFinite(number)) return "?";
+    return Math.round(number * 10) / 10;
+  }
+
+  function setEditorTool(tool) {
+    var adding = tool === "add";
+    state.editor.tool = adding ? "add" : "select";
+    el("editorSelectTool").classList.toggle("active", !adding);
+    el("editorAddTool").classList.toggle("active", adding);
+    el("editorSelectTool").setAttribute("aria-pressed", adding ? "false" : "true");
+    el("editorAddTool").setAttribute("aria-pressed", adding ? "true" : "false");
+    el("editorSelectPanel").classList.toggle("hidden", adding);
+    el("editorAddPanel").classList.toggle("hidden", !adding);
+    el("editorSpans").classList.toggle("hidden", adding);
+    el("editorMarker").classList.toggle("hidden", !(adding && state.editor.addPoint));
+    el("editorHint").textContent = adding
+      ? "Kliknij miejsce na stronie, aby wstawić tekst."
+      : "Kliknij fragment tekstu, aby go poprawić.";
+    if (adding) {
+      clearEditorSelection();
+    } else {
+      state.editor.addPoint = null;
+      el("editorMarker").classList.add("hidden");
+      el("editorAddPoint").classList.remove("ready");
+      el("editorAddPoint").textContent =
+        "Kliknij miejsce na stronie, w którym ma pojawić się tekst.";
+    }
+    updateEditorControls();
+  }
+
+  function clearEditorSelection() {
+    state.editor.selected = null;
+    var node = el("editorSpans").querySelector(".editor-span.selected");
+    if (node) node.classList.remove("selected");
+    el("editorText").value = "";
+    el("editorText").disabled = true;
+    el("editorSelectedInfo").classList.remove("ready");
+    el("editorSelectedInfo").textContent = "Kliknij fragment tekstu na stronie.";
+    updateEditorControls();
+  }
+
+  function selectEditorSpan(index) {
+    var page = state.editor.page;
+    if (!page || !page.spans || !page.spans[index]) return;
+    var span = page.spans[index];
+    state.editor.selected = span;
+
+    var nodes = el("editorSpans").children;
+    for (var i = 0; i < nodes.length; i += 1) {
+      nodes[i].classList.toggle("selected", Number(nodes[i].dataset.index) === index);
+    }
+
+    el("editorText").disabled = false;
+    el("editorText").value = span.text;
+    el("editorColor").value = span.color || "#000000";
+
+    var info = el("editorSelectedInfo");
+    info.innerHTML = "";
+    var strong = document.createElement("strong");
+    strong.textContent = span.text;
+    info.appendChild(strong);
+    var details = (span.font || "czcionka") + ", " + editorNumber(span.size) + " pt";
+    if (span.bold) details += ", pogrubienie";
+    if (span.italic) details += ", kursywa";
+    info.appendChild(document.createTextNode(" · " + details));
+    info.classList.add("ready");
+
+    updateEditorControls();
+    el("editorText").focus();
+    el("editorText").select();
+  }
+
+  function renderEditorSpans(page) {
+    var container = el("editorSpans");
+    container.innerHTML = "";
+    (page.spans || []).forEach(function (span, index) {
+      var node = document.createElement("div");
+      node.className = "editor-span";
+      node.dataset.index = String(index);
+      node.title = span.text;
+      node.style.left = (span.bbox[0] / page.width * 100) + "%";
+      node.style.top = (span.bbox[1] / page.height * 100) + "%";
+      node.style.width = Math.max((span.bbox[2] - span.bbox[0]) / page.width * 100, 0.2) + "%";
+      node.style.height = Math.max((span.bbox[3] - span.bbox[1]) / page.height * 100, 0.2) + "%";
+      container.appendChild(node);
+    });
+  }
+
+  function applyEditorPage(page) {
+    state.editor.page = page;
+    state.editor.selected = null;
+    state.editor.addPoint = null;
+    el("editorImg").src = "data:image/png;base64," + page.image;
+    el("editorPageLabel").textContent = page.page_number + " / " + page.page_count;
+    renderEditorSpans(page);
+    clearEditorSelection();
+    el("editorMarker").classList.add("hidden");
+    el("editorAddPoint").classList.remove("ready");
+    el("editorAddPoint").textContent =
+      "Kliknij miejsce na stronie, w którym ma pojawić się tekst.";
+    updateEditorControls();
+  }
+
+  function updateEditorControls() {
+    var page = state.editor.page;
+    var hasPage = !!page && !!state.editor.path;
+    var busy = !!state.busy;
+    el("editorUndoBtn").disabled = busy || !hasPage || !page.can_undo;
+    el("editorSaveBtn").disabled = busy || !hasPage;
+    el("editorResetBtn").disabled = busy || !hasPage;
+    el("editorReplaceBtn").disabled = busy || !hasPage || !state.editor.selected;
+    el("editorAddBtn").disabled = busy || !hasPage || !state.editor.addPoint ||
+      !el("editorAddText").value.trim();
+    el("editorPrev").disabled = busy || !hasPage || page.page_number <= 1;
+    el("editorNext").disabled = busy || !hasPage || page.page_number >= page.page_count;
+    el("editorSelectTool").disabled = busy || !hasPage;
+    el("editorAddTool").disabled = busy || !hasPage;
+  }
+
+  function openEditor(info) {
+    if (!info || !info.path) return;
+    clearError();
+    setBusy(true, "Otwieram dokument w edytorze...");
+    api("/api/editor/open", { path: info.path }).then(function (result) {
+      state.editor.path = result.path;
+      state.editor.name = result.name;
+      state.editor.pages = result.page_count;
+      state.editor.staged = !!result.staged;
+      state.editor.edits = 0;
+      el("editorDropTitle").textContent = result.name;
+      el("editorDropSub").textContent = result.page_count + " " +
+        pageWord(result.page_count) +
+        (result.staged ? " · kopia tymczasowa" : "") + " — kliknij, aby zmienić";
+      el("editorWorkspace").classList.remove("hidden");
+      el("resultCard").classList.add("hidden");
+      el("editorStatus").textContent = "Bez zmian — zapis utworzy kopię.";
+      setEditorTool("select");
+      applyEditorPage(result.page);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+      updateEditorControls();
+    });
+  }
+
+  function setEditorFromFile(file) {
+    if (!/\.pdf$/i.test(file.name)) {
+      showError("To nie jest plik PDF.");
+      return;
+    }
+    clearError();
+    setBusy(true, "Przygotowuję dokument...");
+    stageForSplice(file).then(function (info) {
+      setBusy(false);
+      openEditor(info);
+    }).catch(function (error) {
+      showError(error.message);
+      setBusy(false);
+    });
+  }
+
+  function pickEditorFile() {
+    if (state.busy) return;
+    if (!canPick) { el("editorFileInput").click(); return; }
+    clearError();
+    setBusy(true, "Czekam na wybór pliku...");
+    api("/api/pick", {}).then(function (result) {
+      if (result.cancelled) return;
+      openEditor(result);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+    });
+  }
+
+  function editorGoTo(pageNumber) {
+    var page = state.editor.page;
+    if (!page || state.busy) return;
+    var target = clamp(Math.round(pageNumber), 1, page.page_count);
+    if (target === page.page_number) return;
+    clearError();
+    setBusy(true, "Renderuję stronę...");
+    api("/api/editor/page", { page: target }).then(function (result) {
+      applyEditorPage(result.page);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+      updateEditorControls();
+    });
+  }
+
+  function editorRequest(path, data, pendingText, doneText) {
+    clearError();
+    setBusy(true, pendingText);
+    return api(path, data).then(function (result) {
+      if (result.page) applyEditorPage(result.page);
+      if (doneText) el("editorStatus").textContent = doneText;
+      return result;
+    }).catch(function (error) {
+      showError(error.message);
+      return null;
+    }).then(function (result) {
+      setBusy(false);
+      updateEditorControls();
+      return result;
+    });
+  }
+
+  function editorReplace() {
+    var page = state.editor.page;
+    var selected = state.editor.selected;
+    if (!page || !selected || state.busy) return;
+    var text = el("editorText").value;
+    editorRequest("/api/editor/replace", {
+      page: page.page_number,
+      rect: selected.bbox,
+      origin: selected.origin,
+      font_size: selected.size,
+      color: el("editorColor").value,
+      font: selected.font,
+      bold: !!selected.bold,
+      italic: !!selected.italic,
+      fit_width: el("editorFit").checked,
+      text: text
+    }, "Zamieniam tekst...", text.trim()
+      ? "Zamieniono fragment tekstu."
+      : "Usunięto fragment tekstu.");
+  }
+
+  function editorAdd() {
+    var page = state.editor.page;
+    var point = state.editor.addPoint;
+    if (!page || !point || state.busy) return;
+    var text = el("editorAddText").value.trim();
+    if (!text) {
+      showError("Wpisz tekst do dodania.");
+      return;
+    }
+    editorRequest("/api/editor/add", {
+      page: page.page_number,
+      x: point.x,
+      y: point.y,
+      text: text,
+      font_size: clamp(numeric("editorFontSize", 12), 4, 200),
+      color: el("editorAddColor").value
+    }, "Dodaję tekst...", "Dodano tekst na stronie " + page.page_number + ".").then(
+      function (result) {
+        if (result) el("editorAddText").value = "";
+      }
+    );
+  }
+
+  function editorUndo() {
+    if (!state.editor.page || state.busy) return;
+    clearError();
+    setBusy(true, "Cofam zmianę...");
+    api("/api/editor/undo", { page: state.editor.page.page_number }).then(function (result) {
+      applyEditorPage(result.page);
+      el("editorStatus").textContent = result.undone
+        ? "Cofnięto ostatnią zmianę."
+        : "Nie ma już czego cofać.";
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+      updateEditorControls();
+    });
+  }
+
+  function editorReset() {
+    if (!state.editor.page || state.busy) return;
+    if (!confirm("Odrzucić wszystkie zmiany w tym dokumencie?")) return;
+    clearError();
+    setBusy(true, "Odrzucam zmiany...");
+    api("/api/editor/reset", { page: state.editor.page.page_number }).then(function (result) {
+      applyEditorPage(result.page);
+      el("editorStatus").textContent =
+        "Odrzucono zmiany — dokument wrócił do stanu początkowego.";
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+      updateEditorControls();
+    });
+  }
+
+  function showEditorResult(result) {
+    resetResult();
+    state.lastResult = result;
+    el("resultCard").classList.remove("hidden");
+    el("againBtn").classList.add("hidden");
+    var changes = result.edits
+      ? " ze zmianami (" + result.edits + ")"
+      : " bez zmian";
+    el("resultTitle").textContent = result.uploaded
+      ? "Gotowe — plik pobrany"
+      : "Gotowe — zapisano kopię";
+    el("resultSub").textContent = "Dokument ma " + result.page_count + " " +
+      pageWord(result.page_count) + changes + ".";
+    el("resultPath").textContent = result.uploaded ? result.output_name : result.output;
+    el("revealBtn").classList.toggle("hidden", !!result.uploaded);
+    el("openBtn").classList.toggle("hidden", !!result.uploaded);
+    el("resultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function editorSave() {
+    if (!state.editor.page || state.busy) return;
+    clearError();
+    setBusy(true, "Zapisuję kopię...");
+    api("/api/editor/save", {}).then(function (result) {
+      if (result.staged) return downloadResult(result);
+      return result;
+    }).then(function (result) {
+      showEditorResult(result);
+      el("editorStatus").textContent = "Zapisano " + result.output_name + ".";
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+      updateEditorControls();
+    });
+  }
+
+  el("editorDropzone").addEventListener("click", pickEditorFile);
+  el("editorDropzone").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      pickEditorFile();
+    }
+  });
+  el("editorFileInput").addEventListener("change", function () {
+    var file = el("editorFileInput").files && el("editorFileInput").files[0];
+    if (file) setEditorFromFile(file);
+    el("editorFileInput").value = "";
+  });
+  ["dragenter", "dragover"].forEach(function (type) {
+    el("editorDropzone").addEventListener(type, function (event) {
+      if (!event.dataTransfer) return;
+      event.preventDefault();
+      el("editorDropzone").classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    el("editorDropzone").addEventListener(type, function () {
+      el("editorDropzone").classList.remove("dragover");
+    });
+  });
+  el("editorDropzone").addEventListener("drop", function (event) {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var file = event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) setEditorFromFile(file);
+  });
+
+  el("editorSelectTool").addEventListener("click", function () { setEditorTool("select"); });
+  el("editorAddTool").addEventListener("click", function () { setEditorTool("add"); });
+  el("editorPrev").addEventListener("click", function () {
+    if (state.editor.page) editorGoTo(state.editor.page.page_number - 1);
+  });
+  el("editorNext").addEventListener("click", function () {
+    if (state.editor.page) editorGoTo(state.editor.page.page_number + 1);
+  });
+
+  el("editorSpans").addEventListener("click", function (event) {
+    var node = event.target.closest(".editor-span");
+    if (!node || state.editor.tool !== "select") return;
+    event.stopPropagation();
+    selectEditorSpan(parseInt(node.dataset.index, 10));
+  });
+
+  el("editorPage").addEventListener("click", function (event) {
+    if (state.mode !== "editor" || state.busy || !state.editor.page) return;
+    if (state.editor.tool !== "add") {
+      if (!event.target.closest(".editor-span")) clearEditorSelection();
+      return;
+    }
+    var rect = el("editorImg").getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var x = (event.clientX - rect.left) / rect.width * state.editor.page.width;
+    var y = (event.clientY - rect.top) / rect.height * state.editor.page.height;
+    x = clamp(x, 0, state.editor.page.width);
+    y = clamp(y, 0, state.editor.page.height);
+    state.editor.addPoint = { x: x, y: y };
+    var marker = el("editorMarker");
+    marker.style.left = (x / state.editor.page.width * 100) + "%";
+    marker.style.top = (y / state.editor.page.height * 100) + "%";
+    marker.classList.remove("hidden");
+    el("editorAddPoint").classList.add("ready");
+    el("editorAddPoint").textContent = "Punkt: " + Math.round(x) + " pt od lewej, " +
+      Math.round(y) + " pt od góry.";
+    updateEditorControls();
+    el("editorAddText").focus();
+  });
+
+  el("editorText").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      editorReplace();
+    }
+  });
+  el("editorAddText").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      editorAdd();
+    }
+  });
+  el("editorAddText").addEventListener("input", updateEditorControls);
+  el("editorFontSize").addEventListener("input", updateEditorControls);
+  el("editorReplaceBtn").addEventListener("click", editorReplace);
+  el("editorAddBtn").addEventListener("click", editorAdd);
+  el("editorUndoBtn").addEventListener("click", editorUndo);
+  el("editorResetBtn").addEventListener("click", editorReset);
+  el("editorSaveBtn").addEventListener("click", editorSave);
+
   // --- podgląd --------------------------------------------------------------
   function previewTarget() {
-    if (state.mode === "folder") return null;
+    if (state.mode === "folder" || state.mode === "editor") return null;
     return state.path;
   }
 
@@ -2683,15 +3300,19 @@
     var inSplice = state.mode === "splice";
     var inSplit = state.mode === "split";
     var inRemove = state.mode === "remove";
-    el("progress").classList.toggle("hidden", !busy || inSplice || inSplit || inRemove);
+    var inEditor = state.mode === "editor";
+    el("progress").classList.toggle("hidden",
+      !busy || inSplice || inSplit || inRemove || inEditor);
     el("spliceProgress").classList.toggle("hidden", !busy || !inSplice);
     el("splitProgress").classList.toggle("hidden", !busy || !inSplit);
     el("removeProgress").classList.toggle("hidden", !busy || !inRemove);
+    el("editorLoading").classList.toggle("hidden", !busy || !inEditor);
     if (text) {
       el("progressText").textContent = text;
       el("spliceProgressText").textContent = text;
       el("splitProgressText").textContent = text;
       el("removeProgressText").textContent = text;
+      el("editorLoading").textContent = text;
     }
     document.querySelectorAll("button").forEach(function (button) {
       if (button !== runBtn) button.disabled = busy;
@@ -2700,6 +3321,7 @@
       : state.mode === "folder" ? (!!state.folder && state.folder.pdf_count > 0)
       : state.mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
       : state.mode === "split" ? !!state.split.path
+      : state.mode === "editor" ? !!state.editor.page
       : !!state.remove.path;
     runBtn.disabled = busy || !ready;
     spliceRunBtn.disabled = busy || !state.spliceReady;
@@ -2707,10 +3329,12 @@
     removeRunBtn.disabled = busy || !state.removeReady;
     prevBtn.disabled = busy || !state.previewTotal || (state.previewPage || 1) <= 1;
     nextBtn.disabled = busy || !state.previewTotal || state.previewPage >= state.previewTotal;
+    if (inEditor) updateEditorControls();
   }
 
   function run() {
     if (state.busy) return;
+    if (state.mode === "editor") return;
     if (state.mode === "folder") return runFolder();
     if (state.mode === "splice") return runSplice();
     if (state.mode === "split") return runSplit();
@@ -2969,6 +3593,8 @@
   updateSpliceSummary();
   applySplitMode();
   applyRemoveMode();
+  setEditorTool("select");
+  updateEditorControls();
 
   fetch("/api/health").then(function (r) { return r.json(); }).then(function (info) {
     canPick = !!info.can_pick;

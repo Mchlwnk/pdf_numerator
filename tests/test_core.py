@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from numerator import (  # noqa: E402
     AssembleError,
+    EditorError,
+    EditorSession,
     NumberOptions,
     NumberingError,
     OptionsError,
@@ -765,6 +767,184 @@ def main() -> int:
             check("co 1 stronę odrzucone", False, "brak wyjątku")
         except RemoveError:
             check("co 1 stronę odrzucone", True)
+
+        print("[22] edytor PDF")
+        editor_src = tmp / "faktura.pdf"
+        editor_doc = pymupdf.open()
+        first = editor_doc.new_page(width=420, height=300)
+        first.insert_text((60, 80), "Faktura nr 123/2026", fontsize=16)
+        first.insert_text((60, 120), "Nabywca: Jan Kowalski", fontsize=12)
+        first.draw_line((55, 128), (365, 128), color=(0.65, 0.65, 0.65), width=0.8)
+        second = editor_doc.new_page(width=420, height=300)
+        second.insert_text((60, 80), "Strona druga", fontsize=16)
+        editor_doc.save(editor_src)
+        editor_doc.close()
+        editor_digest = hashlib.sha256(editor_src.read_bytes()).hexdigest()
+
+        editor = EditorSession(editor_src)
+        editor_page = editor.render_page(1)
+        check("edytor: liczba stron", editor.page_count == 2, str(editor.page_count))
+        check("edytor: PNG", editor_page.image[:8] == "iVBORw0K", editor_page.image[:12])
+        check("edytor: wymiary", editor_page.width == 420 and editor_page.height == 300,
+              f"{editor_page.width}x{editor_page.height}")
+        check("edytor: fragmenty", len(editor_page.spans) == 2,
+              str([span.text for span in editor_page.spans]))
+        invoice = editor_page.spans[0]
+        check("edytor: tekst fragmentu", invoice.text == "Faktura nr 123/2026", invoice.text)
+        check("edytor: rozmiar i kolor", invoice.size == 16 and invoice.color == "#000000",
+              f"{invoice.size} {invoice.color}")
+        check("edytor: czcionka", "Helvetica" in invoice.font, invoice.font)
+        check("edytor: brak cofania na starcie", editor_page.can_undo is False)
+
+        def render_texts(session: EditorSession, page_number: int = 1) -> list[str]:
+            return [span.text for span in session.render_page(page_number).spans]
+
+        editor.replace_text(
+            1, rect=invoice.bbox, origin=invoice.origin, text="Faktura nr 999/2026",
+            font_size=invoice.size, color=invoice.color, font=invoice.font,
+        )
+        after_replace = editor.render_page(1)
+        texts = [span.text for span in after_replace.spans]
+        check("edytor: stary tekst zniknął", "Faktura nr 123/2026" not in texts, str(texts))
+        check("edytor: nowy tekst jest", "Faktura nr 999/2026" in texts, str(texts))
+        check("edytor: cofanie dostępne", after_replace.can_undo is True)
+
+        editor.add_text(1, x=80, y=210, text="Dopisane w edytorze", font_size=13)
+        added = [span for span in editor.render_page(1).spans
+                 if span.text == "Dopisane w edytorze"]
+        check("edytor: dodany tekst", len(added) == 1, str(len(added)))
+        if added:
+            check("edytor: pozycja dodanego tekstu",
+                  abs(added[0].bbox[0] - 80) < 1.5 and abs(added[0].bbox[1] - 210) < 1.5,
+                  f"bbox={added[0].bbox}")
+            check("edytor: rozmiar dodanego tekstu", added[0].size == 13, str(added[0].size))
+
+        check("edytor: cofnięcie dodania", editor.undo() is True)
+        check("edytor: dodany tekst po cofnięciu",
+              "Dopisane w edytorze" not in render_texts(editor))
+        check("edytor: cofnięcie podmiany", editor.undo() is True)
+        check("edytor: oryginał po cofnięciu",
+              "Faktura nr 123/2026" in render_texts(editor))
+        check("edytor: brak kolejnych zmian do cofnięcia", editor.undo() is False)
+        check("edytor: źródło nietknięte",
+              hashlib.sha256(editor_src.read_bytes()).hexdigest() == editor_digest)
+
+        editor.replace_text(
+            1, rect=invoice.bbox, origin=invoice.origin, text="Faktura nr 999/2026",
+            font_size=invoice.size, color=invoice.color, font=invoice.font,
+        )
+        editor.add_text(1, x=80, y=210, text="Dopisane w edytorze", font_size=13)
+        editor_saved = editor.save()
+        check("edytor: nazwa wyniku",
+              editor_saved.output_path.name == "faktura_edytowany.pdf",
+              editor_saved.output_path.name)
+        check("edytor: liczba zmian", editor_saved.edits == 2, str(editor_saved.edits))
+        with pymupdf.open(editor_saved.output_path) as saved:
+            saved_text = saved[0].get_text()
+            check("edytor: wynik ma 2 strony", saved.page_count == 2, str(saved.page_count))
+            check("edytor: wynik bez starego tekstu",
+                  "Faktura nr 123/2026" not in saved_text, repr(saved_text))
+            check("edytor: wynik z nowym tekstem",
+                  "Faktura nr 999/2026" in saved_text and
+                  "Dopisane w edytorze" in saved_text, repr(saved_text))
+            check("edytor: linia tabeli zachowana", len(saved[0].get_drawings()) >= 1,
+                  str(len(saved[0].get_drawings())))
+
+        editor.reset()
+        reset_page = editor.render_page(1)
+        reset_texts = [span.text for span in reset_page.spans]
+        check("edytor: reset przywraca tekst",
+              "Faktura nr 123/2026" in reset_texts and
+              "Dopisane w edytorze" not in reset_texts, str(reset_texts))
+        check("edytor: reset czyści cofanie", reset_page.can_undo is False)
+        check("edytor: reset zeruje zmiany", editor.edits == 0, str(editor.edits))
+
+        editor.replace_text(
+            1, rect=invoice.bbox, origin=invoice.origin, text="Zażółć gęślą jaźń",
+            font_size=invoice.size, color=invoice.color, font=invoice.font,
+        )
+        check("edytor: polskie znaki", "Zażółć gęślą jaźń" in render_texts(editor),
+              str(render_texts(editor)))
+        editor.reset()
+
+        short_src = tmp / "krotki.pdf"
+        short_doc = pymupdf.open()
+        short_page = short_doc.new_page(width=300, height=150)
+        short_page.insert_text((40, 60), "AB", fontsize=20)
+        short_doc.save(short_src)
+        short_doc.close()
+        with EditorSession(short_src) as short_session:
+            short_span = short_session.render_page(1).spans[0]
+            short_session.replace_text(
+                1, rect=short_span.bbox, origin=short_span.origin,
+                text="Bardzo długi tekst zastępczy", font_size=short_span.size,
+                fit_width=True,
+            )
+            fitted = short_session.render_page(1).spans[0]
+            check("edytor: dopasowanie do szerokości", fitted.size < short_span.size,
+                  f"{short_span.size} -> {fitted.size}")
+
+        empty_src = tmp / "usun-tekst.pdf"
+        empty_doc = pymupdf.open()
+        empty_page = empty_doc.new_page(width=300, height=150)
+        empty_page.insert_text((40, 60), "Do usunięcia", fontsize=14)
+        empty_doc.save(empty_src)
+        empty_doc.close()
+        with EditorSession(empty_src) as empty_session:
+            empty_span = empty_session.render_page(1).spans[0]
+            empty_session.replace_text(
+                1, rect=empty_span.bbox, origin=empty_span.origin, text="",
+                font_size=empty_span.size,
+            )
+            check("edytor: pusty tekst usuwa fragment",
+                  "Do usunięcia" not in render_texts(empty_session),
+                  str(render_texts(empty_session)))
+
+        for rotation in (90, 180, 270):
+            rotated_src = make_pdf(tmp / f"edytor-obrot-{rotation}.pdf", pages=1,
+                                   rotation=rotation)
+            with EditorSession(rotated_src) as rotated_session:
+                rotated_span = rotated_session.render_page(1).spans[0]
+                rotated_session.replace_text(
+                    1, rect=rotated_span.bbox, origin=rotated_span.origin,
+                    text="Po obrocie", font_size=rotated_span.size,
+                )
+                rotated_texts = render_texts(rotated_session)
+                check(f"edytor: obrót {rotation}",
+                      "Po obrocie" in rotated_texts and
+                      "Strona testowa" not in rotated_texts, str(rotated_texts))
+
+        error_session = EditorSession(editor_src)
+        for label, action in (
+            ("zła strona", lambda: error_session.render_page(5)),
+            ("prostokąt poza stroną", lambda: error_session.replace_text(
+                1, rect=(500, 500, 520, 520), origin=(500, 500), text="X", font_size=12)),
+            ("odwrócony prostokąt", lambda: error_session.replace_text(
+                1, rect=(100, 100, 20, 20), origin=(20, 20), text="X", font_size=12)),
+            ("pusty dodawany tekst", lambda: error_session.add_text(
+                1, x=10, y=10, text="   ")),
+            ("zły kolor", lambda: error_session.add_text(
+                1, x=10, y=10, text="X", color="czerwony")),
+            ("za duża czcionka", lambda: error_session.add_text(
+                1, x=10, y=10, text="X", font_size=500)),
+            ("za długi tekst", lambda: error_session.add_text(
+                1, x=10, y=10, text="X" * 3000)),
+        ):
+            try:
+                action()
+                check(f"edytor: {label}", False, "brak wyjątku")
+            except EditorError:
+                check(f"edytor: {label}", True)
+        editor_directory = error_session.directory
+        error_session.close()
+        check("edytor: katalog sesji usunięty", not editor_directory.exists(),
+              str(editor_directory))
+        try:
+            error_session.render_page(1)
+            check("edytor: zamknięta sesja", False, "brak wyjątku")
+        except EditorError:
+            check("edytor: zamknięta sesja", True)
+        editor.close()
 
     print()
     if failures:

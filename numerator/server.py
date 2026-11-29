@@ -30,6 +30,7 @@ from .core import (
     render_preview,
 )
 from .dialogs import DialogHost, DialogUnavailable
+from .editor import EditorError, EditorSession
 from .fonts import app_resource_dir
 from .options import NumberOptions, OptionsError
 from .paths import PathError, ensure_pdf_source, is_writable_directory
@@ -78,6 +79,8 @@ class LocalApp:
         self._stage_dir: Path | None = None
         self._job_lock = threading.RLock()
         self._job: dict | None = None
+        self._editor_lock = threading.RLock()
+        self._editor: EditorSession | None = None
 
     def touch(self) -> None:
         self.last_activity = time.monotonic()
@@ -214,6 +217,30 @@ class LocalApp:
                 raise BatchError("Nie znaleziono zadania numerowania - uruchom je ponownie.")
             return copy.deepcopy(self._job)
 
+    # -- edytor tekstu --------------------------------------------------------
+
+    def open_editor(self, path: str | Path) -> EditorSession:
+        """Otwiera nową sesję edycji, zamykając poprzednią."""
+        with self._editor_lock:
+            if self._editor is not None:
+                self._editor.close()
+                self._editor = None
+            session = EditorSession(Path(path))
+            self._editor = session
+            return session
+
+    def editor_session(self) -> EditorSession:
+        with self._editor_lock:
+            if self._editor is None:
+                raise EditorError("Najpierw wybierz dokument do edycji.")
+            return self._editor
+
+    def close_editor(self) -> None:
+        with self._editor_lock:
+            if self._editor is not None:
+                self._editor.close()
+                self._editor = None
+
     # -- uruchomienie ---------------------------------------------------------
 
     def start(self) -> str:
@@ -237,6 +264,7 @@ class LocalApp:
         if self._httpd is not None:
             threading.Thread(target=self._httpd.shutdown, daemon=True).start()
             self._httpd = None
+        self.close_editor()
         self.clear_stage()
         self._stop_event.set()
         log.info("Serwer zatrzymany")
@@ -367,6 +395,22 @@ def _make_handler(app: LocalApp):
                     return self._handle_split()
                 if parsed.path == "/api/remove":
                     return self._handle_remove()
+                if parsed.path == "/api/editor/open":
+                    return self._handle_editor_open()
+                if parsed.path == "/api/editor/page":
+                    return self._handle_editor_page()
+                if parsed.path == "/api/editor/replace":
+                    return self._handle_editor_replace()
+                if parsed.path == "/api/editor/add":
+                    return self._handle_editor_add()
+                if parsed.path == "/api/editor/undo":
+                    return self._handle_editor_undo()
+                if parsed.path == "/api/editor/reset":
+                    return self._handle_editor_reset()
+                if parsed.path == "/api/editor/save":
+                    return self._handle_editor_save()
+                if parsed.path == "/api/editor/close":
+                    return self._handle_editor_close()
                 if parsed.path == "/api/scan":
                     return self._handle_scan()
                 if parsed.path == "/api/folder-number":
@@ -394,7 +438,8 @@ def _make_handler(app: LocalApp):
                 if parsed.path == "/api/quit":
                     return self._handle_quit()
             except (ApiError, PathError, OptionsError, NumberingError, BatchError,
-                    AssembleError, SplitError, RemoveError, DialogUnavailable) as exc:
+                    AssembleError, SplitError, RemoveError, EditorError,
+                    DialogUnavailable) as exc:
                 message = getattr(exc, "message", None) or str(exc)
                 log.warning("Błąd %s: %s", parsed.path, message)
                 return self._error(message, getattr(exc, "status", 400))
@@ -540,6 +585,120 @@ def _make_handler(app: LocalApp):
                 "last_number": numbered.last_number if numbered else None,
                 "warnings": [],
             })
+
+        def _handle_editor_open(self) -> None:
+            data = self._json_body()
+            path = _require_path(data)
+            session = app.open_editor(path)
+            page = session.render_page(1)
+            log.info("Otwarto w edytorze: %s (%s stron)",
+                      session.source.name, session.page_count)
+            return self._json({
+                "ok": True,
+                "path": str(session.source),
+                "name": session.source.name,
+                "page_count": session.page_count,
+                "staged": app.is_staged(session.source),
+                "page": asdict(page),
+            })
+
+        def _handle_editor_page(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            page_number = _int_field(data, "page", 1)
+            return self._json({
+                "ok": True,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_replace(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            text = data.get("text")
+            if not isinstance(text, str):
+                raise ApiError("Brak nowego tekstu.")
+            page_number = _int_field(data, "page", 1)
+            session.replace_text(
+                page_number,
+                rect=data.get("rect"),
+                origin=data.get("origin"),
+                text=text,
+                font_size=_float_field(data, "font_size", 12.0),
+                color=str(data.get("color") or "#000000"),
+                font=str(data.get("font") or ""),
+                bold=_bool_field(data, "bold"),
+                italic=_bool_field(data, "italic"),
+                fit_width=_bool_field(data, "fit_width", True),
+            )
+            log.info("Edytor: zamieniono tekst na stronie %s", page_number)
+            return self._json({
+                "ok": True,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_add(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            text = data.get("text")
+            if not isinstance(text, str):
+                raise ApiError("Brak tekstu do dodania.")
+            page_number = _int_field(data, "page", 1)
+            session.add_text(
+                page_number,
+                x=_float_field(data, "x", 0.0),
+                y=_float_field(data, "y", 0.0),
+                text=text,
+                font_size=_float_field(data, "font_size", 12.0),
+                color=str(data.get("color") or "#000000"),
+                font=str(data.get("font") or ""),
+                bold=_bool_field(data, "bold"),
+                italic=_bool_field(data, "italic"),
+            )
+            log.info("Edytor: dodano tekst na stronie %s", page_number)
+            return self._json({
+                "ok": True,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_undo(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            page_number = _int_field(data, "page", 1)
+            undone = session.undo()
+            return self._json({
+                "ok": True,
+                "undone": undone,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_reset(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            page_number = _int_field(data, "page", 1)
+            session.reset()
+            return self._json({
+                "ok": True,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_save(self) -> None:
+            self._json_body()
+            session = app.editor_session()
+            result = session.save()
+            log.info("Edytor: %s", result.describe())
+            return self._json({
+                "ok": True,
+                "output": str(result.output_path),
+                "output_name": result.output_path.name,
+                "staged": app.is_staged(result.output_path),
+                "page_count": result.page_count,
+                "edits": result.edits,
+            })
+
+        def _handle_editor_close(self) -> None:
+            self._json_body()
+            app.close_editor()
+            return self._json({"ok": True})
 
         def _handle_split(self) -> None:
             data = self._json_body()
@@ -775,6 +934,21 @@ def _int_field(data: dict, name: str, default: int) -> int:
         return int(value)
     except (TypeError, ValueError):
         raise ApiError(f"Niepoprawna wartość pola {name}.")
+
+
+def _float_field(data: dict, name: str, default: float) -> float:
+    value = data.get(name, default)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ApiError(f"Niepoprawna wartość pola {name}.")
+
+
+def _bool_field(data: dict, name: str, default: bool = False) -> bool:
+    value = data.get(name, default)
+    if isinstance(value, str):
+        return value.strip().lower() not in ("0", "false", "no", "off", "")
+    return bool(value)
 
 
 def _require_folder(data: dict) -> Path:

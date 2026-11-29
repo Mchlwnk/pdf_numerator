@@ -3,6 +3,13 @@
 from .assemble import AssembleError, SpliceOperation, SpliceResult, splice_pdfs
 from .split import SplitError, SplitOptions, SplitPart, SplitResult, split_pdf
 from .remove import RemoveError, RemoveOptions, RemoveResult, remove_pages
+from .editor import (
+    EditorError,
+    EditorPage,
+    EditorResult,
+    EditorSession,
+    EditorSpan,
+)
 from .core import (
     LabelPlan,
     NumberingError,
@@ -32,6 +39,11 @@ from .paths import PathError, resolve_output
 
 __all__ = [
     "AssembleError",
+    "EditorError",
+    "EditorPage",
+    "EditorResult",
+    "EditorSession",
+    "EditorSpan",
     "LabelPlan",
     "NUMBER_STYLES",
     "POSITIONS",
@@ -69,4 +81,4 @@ __all__ = [
     "to_roman",
 ]
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
