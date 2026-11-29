@@ -411,6 +411,10 @@ def _make_handler(app: LocalApp):
                     return self._handle_editor_image(parse_qs(parsed.query))
                 if parsed.path == "/api/editor/add-image":
                     return self._handle_editor_add_image()
+                if parsed.path == "/api/editor/element":
+                    return self._handle_editor_element()
+                if parsed.path == "/api/editor/delete-element":
+                    return self._handle_editor_delete_element()
                 if parsed.path == "/api/editor/undo":
                     return self._handle_editor_undo()
                 if parsed.path == "/api/editor/reset":
@@ -719,6 +723,38 @@ def _make_handler(app: LocalApp):
                 image_id=image_id,
             )
             log.info("Edytor: wstawiono obraz na stronie %s", page_number)
+            return self._json({
+                "ok": True,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_element(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            page_number = _int_field(data, "page", 1)
+            element = session.find_element(
+                page_number,
+                x=_float_field(data, "x", 0.0),
+                y=_float_field(data, "y", 0.0),
+            )
+            return self._json({
+                "ok": True,
+                "element": asdict(element) if element is not None else None,
+            })
+
+        def _handle_editor_delete_element(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            page_number = _int_field(data, "page", 1)
+            kind = data.get("kind")
+            if not isinstance(kind, str) or not kind:
+                raise ApiError("Brak typu elementu do usunięcia.")
+            session.delete_element(
+                page_number,
+                kind=kind,
+                bbox=data.get("bbox"),
+            )
+            log.info("Edytor: usunięto element (%s) na stronie %s", kind, page_number)
             return self._json({
                 "ok": True,
                 "page": asdict(session.render_page(page_number)),

@@ -70,7 +70,7 @@ Tryby pracy (panel narzędzi po lewej stronie):
 
 - **Jeden plik** — wybór z dysku lub przeciągnięcie. Wynik zapisywany jest obok oryginału,
   a plik przeciągnięty (bez znanej ścieżki) trafia do folderu **Pobrane**.
-- **Cały folder** — systemowe okno wyboru katalogu (albo ręcznie wpisana ścieżka).
+- **Numeruj cały folder** — systemowe okno wyboru katalogu (albo ręcznie wpisana ścieżka).
   Jeden zestaw ustawień obowiązuje wszystkie pliki; po prawej widać listę plików
   ze statusem (✓ gotowe / ✗ błąd) i postęp „3 / 12 · nazwa.pdf". Opcja „uwzględnij
   podfoldery" podpowiada, gdy w podfolderach są jeszcze pliki PDF. Kopie powstają
@@ -106,9 +106,11 @@ i w stopce strony.
   w wybranym miejscu, z wybranym rozmiarem i kolorem. Trzeci tryb („Dodaj obraz”) wstawia
   logo, podpis albo pieczątkę: wybierasz plik (PNG, JPEG, BMP, GIF, TIFF, WebP), ustawiasz
   szerokość i klikasz miejsce na stronie — przed wstawieniem widać półprzezroczysty
-  podgląd. Każdą zmianę można cofnąć (do 30 kroków) albo odrzucić wszystkie. Zapis tworzy
-  `nazwa_edytowany.pdf` obok oryginału. To celowo prosty edytor — bez przesuwania obiektów
-  i edycji skanów.
+  podgląd. Czwarty tryb („Usuń element”) usuwa kliknięty tekst, obraz albo grafikę,
+  nie ruszając pozostałych warstw. Każdą zmianę można cofnąć (do 30 kroków) albo odrzucić
+  wszystkie. Zapis tworzy `nazwa_edytowany.pdf` obok oryginału. To celowo prosty edytor
+  — bez przesuwania obiektów i edycji skanów. Nowy tekst z polskimi znakami jest osadzany
+  czcionką DejaVu Sans, więc naprawia brakujące znaki w oryginale.
 
 W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
 kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,

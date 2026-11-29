@@ -38,6 +38,7 @@ MAX_IMAGE_PIXELS = 25_000_000
 MIN_IMAGE_WIDTH = 5.0
 MAX_IMAGE_WIDTH = 2_000.0
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp")
+ELEMENT_KINDS = ("text", "image", "drawing")
 
 # Czcionki bazowe PDF (bez osadzania) - rodzina + pogrubienie/kursywa.
 _BASE14 = {
@@ -113,6 +114,16 @@ class EditorImage:
     width: int
     height: int
     size_bytes: int
+
+
+@dataclass(frozen=True)
+class EditorElement:
+    """Element znaleziony na stronie: tekst, obraz albo grafika."""
+
+    kind: str
+    bbox: tuple[float, float, float, float]
+    label: str
+    detail: str
 
 
 @dataclass
@@ -402,6 +413,55 @@ class EditorSession:
                 keep_proportion=True,
                 rotate=page.rotation,
                 overlay=True,
+            )
+
+        self._mutate(mutate)
+
+    # -- usuwanie elementów ---------------------------------------------------
+
+    def find_element(self, page_number: int, *, x: float, y: float) -> EditorElement | None:
+        """Znajduje element pod punktem: tekst, obraz albo grafikę."""
+        point = pymupdf.Point(_finite(x, "Położenie X"), _finite(y, "Położenie Y"))
+        with self._lock:
+            self._ensure_open()
+            doc = self._open(self.working)
+            try:
+                page = doc[_page_index(page_number, doc.page_count)]
+                return _find_element(page, point)
+            finally:
+                doc.close()
+
+    def delete_element(
+        self,
+        page_number: int,
+        *,
+        kind: str,
+        bbox: tuple[float, float, float, float] | list[float],
+    ) -> None:
+        """Usuwa wskazany element, nie ruszając pozostałych warstw strony."""
+        if kind not in ELEMENT_KINDS:
+            raise EditorError("Nieznany typ elementu do usunięcia.")
+        box = _rect(bbox)
+
+        def mutate(doc: pymupdf.Document) -> None:
+            page = doc[_page_index(page_number, doc.page_count)]
+            redact_box = pymupdf.Rect(*box)
+            if kind == "drawing":
+                # Cienkie linie mają zerową wysokość - dodajemy margines.
+                redact_box = redact_box + (-0.75, -0.75, 0.75, 0.75)
+            display_box = redact_box & page.rect
+            if display_box.is_empty:
+                raise EditorError("Zaznaczony element leży poza stroną.")
+            redact_rect = display_box * page.derotation_matrix
+            page.add_redact_annot(redact_rect)
+            page.apply_redactions(
+                images=(pymupdf.PDF_REDACT_IMAGE_REMOVE if kind == "image"
+                        else pymupdf.PDF_REDACT_IMAGE_NONE),
+                graphics=(pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED
+                          if kind == "drawing"
+                          else pymupdf.PDF_REDACT_LINE_ART_NONE),
+                text=(pymupdf.PDF_REDACT_TEXT_REMOVE if kind == "text"
+                      else pymupdf.PDF_REDACT_TEXT_NONE),
             )
 
         self._mutate(mutate)
@@ -699,6 +759,75 @@ def _insert_text(page: pymupdf.Page, point: pymupdf.Point, text: str, size: floa
     if path is not None:
         kwargs["fontfile"] = str(path)
     page.insert_text(point, text, **kwargs)
+
+
+def _find_element(page: pymupdf.Page, point: pymupdf.Point) -> EditorElement | None:
+    """Szuka elementu pod punktem w układzie wyświetlania."""
+    text_candidates: list[tuple[float, EditorSpan]] = []
+    for span in _page_spans(page):
+        box = pymupdf.Rect(*span.bbox)
+        if box.contains(point):
+            area = max(box.width, 0.1) * max(box.height, 0.1)
+            text_candidates.append((area, span))
+    if text_candidates:
+        _, best = min(text_candidates, key=lambda item: item[0])
+        detail = " ".join(best.text.split())
+        if len(detail) > 140:
+            detail = detail[:137] + "…"
+        return EditorElement(
+            kind="text",
+            bbox=best.bbox,
+            label="Tekst",
+            detail=detail,
+        )
+
+    rotation = page.rotation_matrix
+    for info in page.get_image_info():
+        try:
+            box = pymupdf.Rect(info["bbox"]) * rotation
+        except (KeyError, TypeError, ValueError):
+            continue
+        if box.contains(point):
+            return EditorElement(
+                kind="image",
+                bbox=(round(box.x0, 2), round(box.y0, 2),
+                      round(box.x1, 2), round(box.y1, 2)),
+                label="Obraz",
+                detail=f"{info.get('width', 0)} × {info.get('height', 0)} px",
+            )
+
+    page_rect = page.rect
+    best_drawing: tuple[float, EditorElement] | None = None
+    for drawing in page.get_drawings():
+        rect = drawing.get("rect")
+        if rect is None:
+            continue
+        try:
+            box = pymupdf.Rect(rect) * rotation
+        except (TypeError, ValueError):
+            continue
+        if (box.width >= page_rect.width * 0.98 and
+                box.height >= page_rect.height * 0.98):
+            continue
+        if not (box + (-1.0, -1.0, 1.0, 1.0)).contains(point):
+            continue
+        area = max(box.width, 0.1) * max(box.height, 0.1)
+        if best_drawing is None or area < best_drawing[0]:
+            type_code = str(drawing.get("type") or "")
+            label = {
+                "s": "Linia",
+                "f": "Wypełnienie",
+                "fs": "Grafika",
+            }.get(type_code, "Grafika")
+            detail = f"{round(box.width, 1)} × {round(box.height, 1)} pt"
+            best_drawing = (area, EditorElement(
+                kind="drawing",
+                bbox=(round(box.x0, 2), round(box.y0, 2),
+                      round(box.x1, 2), round(box.y1, 2)),
+                label=label,
+                detail=detail,
+            ))
+    return best_drawing[1] if best_drawing is not None else None
 
 
 def _page_spans(page: pymupdf.Page) -> list[EditorSpan]:

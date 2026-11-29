@@ -5,6 +5,7 @@ from .split import SplitError, SplitOptions, SplitPart, SplitResult, split_pdf
 from .remove import RemoveError, RemoveOptions, RemoveResult, remove_pages
 from .rotate import RotateError, RotateOptions, RotateResult, rotate_pages
 from .editor import (
+    EditorElement,
     EditorError,
     EditorImage,
     EditorPage,
@@ -41,6 +42,7 @@ from .paths import PathError, resolve_output
 
 __all__ = [
     "AssembleError",
+    "EditorElement",
     "EditorError",
     "EditorImage",
     "EditorPage",
@@ -88,4 +90,4 @@ __all__ = [
     "to_roman",
 ]
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"

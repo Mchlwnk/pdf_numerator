@@ -36,6 +36,7 @@ Oczekiwana suma:
 - **dodawanie tekstu** — wybierasz miejsce na stronie, rozmiar i kolor napisu,
 - **dodawanie obrazów** — logo, podpis lub pieczątka: PNG, JPEG, BMP, GIF, TIFF, WebP;
   wybierasz szerokość, widzisz podgląd na stronie i wstawiasz jednym kliknięciem,
+- **usuwanie elementów** — klikasz tekst, obraz albo grafikę i usuwasz tylko ten element,
 - **cofanie do 30 kroków** i „Odrzuć zmiany" przywracające stan z chwili otwarcia,
 - zapis tworzy `nazwa_edytowany.pdf` — oryginał zawsze zostaje nietknięty,
 - edytor obsługuje też strony obrócone (90/180/270°) i polskie znaki,

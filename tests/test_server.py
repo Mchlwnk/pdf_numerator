@@ -79,6 +79,10 @@ def main() -> int:
             check("zakladka obrotu w HTML", b'id="modeRotate"' in body)
             check("panel obrotu w HTML", b'id="rotateRunBtn"' in body)
             check("zasoby edytora w HTML", b'id="editorImageTool"' in body)
+            check("narzedzie usuwania elementu w HTML", b'id="editorEraseTool"' in body)
+            check("nowe nazwy narzedzi",
+                  "Numeruj cały folder".encode("utf-8") in body and
+                  "Wstaw / zastąp strony".encode("utf-8") in body)
             status, _, body = call(base + "/api/health")
             health = json.loads(body)
             check("health ok", status == 200 and health["ok"] is True, body[:120])
@@ -676,6 +680,47 @@ def main() -> int:
                 "page": 1, "x": 10, "y": 10, "width": 1, "image": stored_image["id"],
             })
             check("edytor: zła szerokość obrazu odrzucona", status == 400, str(status))
+
+            element_span = reset_page["page"]["spans"][0]
+            element_x = (element_span["bbox"][0] + element_span["bbox"][2]) / 2
+            element_y = (element_span["bbox"][1] + element_span["bbox"][3]) / 2
+            status, _, body = call(base + "/api/editor/element", payload={
+                "page": 1, "x": element_x, "y": element_y,
+            })
+            found_element = json.loads(body).get("element")
+            check("edytor: znaleziony element tekstowy", status == 200 and
+                  found_element and found_element.get("kind") == "text", body[:200])
+            status, _, body = call(base + "/api/editor/delete-element", payload={
+                "page": 1, "kind": "text", "bbox": found_element["bbox"],
+            })
+            deleted_text = json.loads(body)
+            check("edytor: usunięcie tekstu przez API", status == 200 and
+                  "Faktura nr 123/2026" not in
+                  [span["text"] for span in deleted_text["page"]["spans"]],
+                  body[:200])
+            status, _, body = call(base + "/api/editor/undo", payload={"page": 1})
+            check("edytor: cofnięcie usunięcia",
+                  status == 200 and "Faktura nr 123/2026" in
+                  [span["text"] for span in json.loads(body)["page"]["spans"]],
+                  body[:200])
+            status, _, body = call(base + "/api/editor/element", payload={
+                "page": 1, "x": 110, "y": 88,
+            })
+            found_image = json.loads(body).get("element")
+            check("edytor: znaleziony obraz", status == 200 and
+                  found_image and found_image.get("kind") == "image", body[:200])
+            status, _, body = call(base + "/api/editor/delete-element", payload={
+                "page": 1, "kind": "image", "bbox": found_image["bbox"],
+            })
+            check("edytor: usunięcie obrazu przez API", status == 200, body[:200])
+            status, _, body = call(base + "/api/editor/delete-element", payload={
+                "page": 1, "kind": "link", "bbox": (10, 10, 20, 20),
+            })
+            check("edytor: zły typ elementu odrzucony", status == 400, str(status))
+            status, _, body = call(base + "/api/editor/delete-element", payload={
+                "page": 1, "kind": "text",
+            })
+            check("edytor: brak prostokąta elementu odrzucony", status == 400, str(status))
 
             status, _, body = call(base + "/api/editor/page", payload={"page": 99})
             check("edytor: zła strona odrzucona", status == 400, str(status))

@@ -938,6 +938,7 @@ def main() -> int:
 
         image_png = tmp / "logo.png"
         mark = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
+        mark.set_rect(mark.irect, (0, 0, 0))
         mark.save(image_png)
         image_bytes = image_png.read_bytes()
 
@@ -1112,6 +1113,115 @@ def main() -> int:
                 check(f"obrót: {label}", False, "brak wyjątku")
             except RotateError:
                 check(f"obrót: {label}", True)
+
+        print("[24] usuwanie elementów w edytorze")
+        element_src = tmp / "elementy.pdf"
+        element_doc = pymupdf.open()
+        element_page = element_doc.new_page(width=300, height=200)
+        element_page.insert_text((20, 30), "Tekst do zostawienia", fontsize=10)
+        element_page.insert_text((20, 60), "Tekst do usuniecia", fontsize=10)
+        element_page.draw_line((20, 80), (280, 80), color=(0.6, 0.6, 0.6), width=1)
+        element_page.insert_image(pymupdf.Rect(50, 100, 150, 150), filename=str(image_png))
+        element_doc.save(element_src)
+        element_doc.close()
+
+        element_session = EditorSession(element_src)
+        text_element = element_session.find_element(1, x=60, y=55)
+        check("element: znaleziony tekst", text_element is not None and
+              text_element.kind == "text", str(text_element))
+        check("element: treść tekstu", text_element is not None and
+              "usuniecia" in text_element.detail, str(text_element))
+        if text_element is not None:
+            element_session.delete_element(1, kind="text", bbox=text_element.bbox)
+            with pymupdf.open(element_session.working) as check_doc:
+                page_check = check_doc[0]
+                check("element: tekst usunięty",
+                      "Tekst do usuniecia" not in page_check.get_text(),
+                      repr(page_check.get_text()))
+                check("element: obraz i linia zostały",
+                      len(page_check.get_images()) == 1 and
+                      len(page_check.get_drawings()) == 1,
+                      f"obrazy={len(page_check.get_images())} "
+                      f"rysunki={len(page_check.get_drawings())}")
+            check("element: cofnięcie tekstu", element_session.undo() is True)
+            check("element: tekst wrócił",
+                  any(span.text == "Tekst do usuniecia"
+                      for span in element_session.render_page(1).spans))
+
+        image_element = element_session.find_element(1, x=100, y=125)
+        check("element: znaleziony obraz", image_element is not None and
+              image_element.kind == "image", str(image_element))
+        if image_element is not None:
+            element_session.delete_element(1, kind="image", bbox=image_element.bbox)
+            with pymupdf.open(element_session.working) as check_doc:
+                page_check = check_doc[0]
+                check("element: obraz usunięty", not page_check.get_images(),
+                      str(page_check.get_images()))
+                check("element: tekst i linia zostały",
+                      "Tekst do zostawienia" in page_check.get_text() and
+                      len(page_check.get_drawings()) == 1,
+                      f"tekst={page_check.get_text()!r} "
+                      f"rysunki={len(page_check.get_drawings())}")
+            check("element: cofnięcie obrazu", element_session.undo() is True)
+
+        line_element = element_session.find_element(1, x=150, y=80)
+        check("element: znaleziona linia", line_element is not None and
+              line_element.kind == "drawing", str(line_element))
+        if line_element is not None:
+            element_session.delete_element(1, kind="drawing", bbox=line_element.bbox)
+            with pymupdf.open(element_session.working) as check_doc:
+                page_check = check_doc[0]
+                check("element: linia usunięta", not page_check.get_drawings(),
+                      str(page_check.get_drawings()))
+                check("element: tekst i obraz zostały",
+                      "Tekst do zostawienia" in page_check.get_text() and
+                      len(page_check.get_images()) == 1,
+                      f"tekst={page_check.get_text()!r} "
+                      f"obrazy={len(page_check.get_images())}")
+            check("element: cofnięcie linii", element_session.undo() is True)
+
+        check("element: puste miejsce", element_session.find_element(1, x=250, y=180) is None)
+        for label, action in (
+            ("zły typ elementu", lambda: element_session.delete_element(
+                1, kind="link", bbox=(10, 10, 20, 20))),
+            ("zły prostokąt elementu", lambda: element_session.delete_element(
+                1, kind="text", bbox=(20, 20, 10, 10))),
+        ):
+            try:
+                action()
+                check(f"element: {label}", False, "brak wyjątku")
+            except EditorError:
+                check(f"element: {label}", True)
+        element_session.close()
+
+        rotated_element_src = tmp / "elementy-obrot.pdf"
+        rotated_element_doc = pymupdf.open()
+        rotated_element_page = rotated_element_doc.new_page(width=300, height=200)
+        rotated_element_page.insert_image(pymupdf.Rect(50, 100, 150, 150),
+                                          filename=str(image_png))
+        rotated_element_page.set_rotation(90)
+        rotated_element_doc.save(rotated_element_src)
+        rotated_element_doc.close()
+        with EditorSession(rotated_element_src) as rotated_element_session:
+            with pymupdf.open(rotated_element_session.working) as check_doc:
+                display_box = (pymupdf.Rect(50, 100, 150, 150) *
+                               check_doc[0].rotation_matrix)
+            center_x = (display_box.x0 + display_box.x1) / 2
+            center_y = (display_box.y0 + display_box.y1) / 2
+            rotated_element = rotated_element_session.find_element(
+                1, x=center_x, y=center_y
+            )
+            check("element: obraz na stronie obróconej",
+                  rotated_element is not None and rotated_element.kind == "image",
+                  str(rotated_element))
+            if rotated_element is not None:
+                rotated_element_session.delete_element(
+                    1, kind="image", bbox=rotated_element.bbox
+                )
+                with pymupdf.open(rotated_element_session.working) as check_doc:
+                    check("element: obraz usunięty po obrocie",
+                          not check_doc[0].get_images(),
+                          str(check_doc[0].get_images()))
 
     print()
     if failures:
