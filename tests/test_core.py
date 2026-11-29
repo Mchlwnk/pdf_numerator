@@ -607,54 +607,95 @@ def main() -> int:
             check("brak plików do wstawienia", True)
 
         print("[20] dzielenie PDF")
-        split_src = labeled(tmp / "dziel.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
-        split_digest = hashlib.sha256(split_src.read_bytes()).hexdigest()
+        after_src = labeled(tmp / "after.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        pages_src = labeled(tmp / "pages.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        chunk_src = labeled(tmp / "chunk.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        ranges_src = labeled(tmp / "ranges.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        split_digest = hashlib.sha256(after_src.read_bytes()).hexdigest()
 
-        pages_result = split_pdf(split_src, SplitOptions(mode="pages"))
+        after_result = split_pdf(after_src, SplitOptions(cuts="2,4"))
+        check("after: liczba plików", len(after_result.parts) == 3,
+              str(len(after_result.parts)))
+        check("after: zakresy",
+              [(part.from_page, part.to_page) for part in after_result.parts] ==
+              [(1, 2), (3, 4), (5, 6)],
+              str([(part.from_page, part.to_page) for part in after_result.parts]))
+        check("after: nazwy plików",
+              [part.path.name for part in after_result.parts] ==
+              ["1-2_after.pdf", "3-4_after.pdf", "5-6_after.pdf"],
+              str([part.path.name for part in after_result.parts]))
+        with pymupdf.open(after_result.parts[1].path) as doc:
+            texts = [doc[i].get_text().strip() for i in range(doc.page_count)]
+            check("after: zawartość", "P3" in texts[0] and "P4" in texts[1], str(texts))
+        check("oryginał nietknięty",
+              hashlib.sha256(after_src.read_bytes()).hexdigest() == split_digest)
+
+        single_cut = split_pdf(labeled(tmp / "cut.pdf", ["1", "2", "3", "4", "5", "6"]),
+                               SplitOptions(cuts="5"))
+        check("after: jedno cięcie",
+              [(part.from_page, part.to_page) for part in single_cut.parts] == [(1, 5), (6, 6)],
+              str([(part.from_page, part.to_page) for part in single_cut.parts]))
+
+        pages_result = split_pdf(pages_src, SplitOptions(mode="pages"))
         check("pages: liczba plików", len(pages_result.parts) == 6,
               str(len(pages_result.parts)))
         check("pages: nazwy plików",
               [part.path.name for part in pages_result.parts] ==
-              [f"dziel_strony-{index}.pdf" for index in range(1, 7)],
+              [f"{index}_pages.pdf" for index in range(1, 7)],
               str([part.path.name for part in pages_result.parts]))
         with pymupdf.open(pages_result.parts[2].path) as doc:
             check("pages: zawartość", doc.page_count == 1 and "P3" in doc[0].get_text())
-        check("oryginał nietknięty",
-              hashlib.sha256(split_src.read_bytes()).hexdigest() == split_digest)
 
-        chunk_result = split_pdf(split_src, SplitOptions(mode="chunk", chunk_size=2))
+        chunk_result = split_pdf(chunk_src, SplitOptions(mode="chunk", chunk_size=2))
         check("chunk: liczba plików", len(chunk_result.parts) == 3, str(len(chunk_result.parts)))
-        check("chunk: zakresy",
-              [(part.from_page, part.to_page) for part in chunk_result.parts] ==
-              [(1, 2), (3, 4), (5, 6)],
-              str([(part.from_page, part.to_page) for part in chunk_result.parts]))
+        check("chunk: nazwy plików",
+              [part.path.name for part in chunk_result.parts] ==
+              ["1-2_chunk.pdf", "3-4_chunk.pdf", "5-6_chunk.pdf"],
+              str([part.path.name for part in chunk_result.parts]))
         with pymupdf.open(chunk_result.parts[1].path) as doc:
             texts = [doc[i].get_text().strip() for i in range(doc.page_count)]
             check("chunk: zawartość", "P3" in texts[0] and "P4" in texts[1], str(texts))
 
-        big_chunk = split_pdf(split_src, SplitOptions(mode="chunk", chunk_size=10))
+        big_chunk = split_pdf(labeled(tmp / "big.pdf", ["1", "2", "3"]),
+                              SplitOptions(mode="chunk", chunk_size=10))
         check("chunk większy niż dokument", len(big_chunk.parts) == 1 and
-              big_chunk.parts[0].to_page == 6, str(big_chunk.parts))
+              big_chunk.parts[0].to_page == 3, str(big_chunk.parts))
 
-        ranges_result = split_pdf(split_src, SplitOptions(mode="ranges", ranges="1-2,3-4,5-6"))
+        ranges_result = split_pdf(ranges_src, SplitOptions(mode="ranges", ranges="1-2,3-4,5-6"))
         check("ranges: liczba plików", len(ranges_result.parts) == 3,
               str(len(ranges_result.parts)))
-        open_range = split_pdf(split_src, SplitOptions(mode="ranges", ranges="1-4,5-"))
+        open_range = split_pdf(labeled(tmp / "open.pdf", ["1", "2", "3", "4", "5", "6"]),
+                               SplitOptions(mode="ranges", ranges="1-4,5-"))
         check("ranges: otwarty koniec",
               [(part.from_page, part.to_page) for part in open_range.parts] == [(1, 4), (5, 6)],
               str([(part.from_page, part.to_page) for part in open_range.parts]))
 
-        second_pages = split_pdf(split_src, SplitOptions(mode="pages"))
-        check("kolizja nazw", second_pages.parts[0].path.name == "dziel_strony-1 (2).pdf",
+        second_pages = split_pdf(pages_src, SplitOptions(mode="pages"))
+        check("kolizja nazw", second_pages.parts[0].path.name == "1_pages (2).pdf",
               second_pages.parts[0].path.name)
 
+        out_dir = tmp / "podzielone"
+        out_dir.mkdir()
+        custom = split_pdf(after_src, SplitOptions(cuts="3"), destination=out_dir)
+        check("katalog docelowy", custom.directory == out_dir and
+              all(part.path.parent == out_dir for part in custom.parts),
+              str([str(part.path) for part in custom.parts]))
+        check("katalog docelowy: nazwy",
+              [part.path.name for part in custom.parts] ==
+              ["1-3_after.pdf", "4-6_after.pdf"],
+              str([part.path.name for part in custom.parts]))
+
         for label, options in (
+            ("puste cięcia", SplitOptions(cuts="")),
+            ("cięcie równe liczbie stron", SplitOptions(cuts="6")),
+            ("cięcie zerowe", SplitOptions(cuts="0")),
+            ("błędne cięcie", SplitOptions(cuts="abc")),
             ("puste zakresy", SplitOptions(mode="ranges", ranges="")),
             ("zakres poza dokumentem", SplitOptions(mode="ranges", ranges="5-9")),
-            ("błędny zapis", SplitOptions(mode="ranges", ranges="abc")),
+            ("błędny zapis zakresu", SplitOptions(mode="ranges", ranges="abc")),
         ):
             try:
-                split_pdf(split_src, options)
+                split_pdf(after_src, options)
                 check(label, False, "brak wyjątku")
             except SplitError:
                 check(label, True)

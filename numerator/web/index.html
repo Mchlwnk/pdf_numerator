@@ -279,6 +279,7 @@
   .insert-toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .insert-list li.dragging { opacity: .45; }
   .insert-list li.drop-target { box-shadow: inset 0 0 0 2px var(--accent); }
+  .radio-stack { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
   .composer-summary {
     margin-top: 4px; padding: 10px 12px; border-radius: 9px; font-size: 13px;
     background: #f7f8fc; border: 1px solid var(--line); color: var(--muted);
@@ -442,10 +443,23 @@
 
       <div class="field">
         <span class="label">Jak podzielić</span>
-        <div class="chips">
-          <label class="checkline"><input type="radio" name="splitMode" value="pages" checked> każda strona osobno</label>
-          <label class="checkline"><input type="radio" name="splitMode" value="chunk"> co X stron</label>
-          <label class="checkline"><input type="radio" name="splitMode" value="ranges"> według numerów stron</label>
+        <div class="radio-stack">
+          <label class="checkline"><input type="radio" name="splitMode" value="after" checked>
+            <span>po wybranych stronach (np. 5 → pliki 1-5 i 6-koniec)</span></label>
+          <label class="checkline"><input type="radio" name="splitMode" value="pages">
+            <span>każda strona osobno</span></label>
+          <label class="checkline"><input type="radio" name="splitMode" value="chunk">
+            <span>co X stron</span></label>
+          <label class="checkline"><input type="radio" name="splitMode" value="ranges">
+            <span>według numerów stron</span></label>
+        </div>
+      </div>
+
+      <div class="row" id="splitCutsFields">
+        <div class="field">
+          <label class="label" for="splitCuts">Podziel po stronach</label>
+          <input type="text" id="splitCuts" placeholder="np. 5 lub 5, 10" spellcheck="false">
+          <div class="hint">Strona 5 → pliki <code>1-5</code> i <code>6-koniec</code>. Kilka numerów = kilka cięć.</div>
         </div>
       </div>
 
@@ -892,7 +906,8 @@
       numberAfter: el("numberAfter").checked,
       splitMode: splitModeValue(),
       splitChunk: el("splitChunk").value,
-      splitRanges: el("splitRanges").value
+      splitRanges: el("splitRanges").value,
+      splitCuts: el("splitCuts").value
     };
   }
 
@@ -946,6 +961,7 @@
     setValue("numberAfter", data.numberAfter);
     setValue("splitChunk", data.splitChunk);
     setValue("splitRanges", data.splitRanges);
+    setValue("splitCuts", data.splitCuts);
     var splitRadio = data.splitMode &&
       document.querySelector('input[name="splitMode"][value="' + data.splitMode + '"]');
     if (splitRadio) splitRadio.checked = true;
@@ -975,8 +991,10 @@
     el("numberAfter").checked = true;
     el("splitChunk").value = "10";
     el("splitRanges").value = "";
-    document.querySelector('input[name="splitMode"][value="pages"]').checked = true;
+    el("splitCuts").value = "";
+    document.querySelector('input[name="splitMode"][value="after"]').checked = true;
     updateOpacityLabel();
+    applySplitMode();
     updatePreviewExample();
     schedulePreview(0);
     scheduleSave();
@@ -1806,7 +1824,7 @@
   // --- podziel pdf ----------------------------------------------------------
   function splitModeValue() {
     var checked = document.querySelector('input[name="splitMode"]:checked');
-    return checked ? checked.value : "pages";
+    return checked ? checked.value : "after";
   }
 
   function setSplitFile(info) {
@@ -1887,39 +1905,92 @@
     return { groups: groups, error: error };
   }
 
+  function parseSplitCuts(text, total) {
+    var cuts = [];
+    var error = null;
+    String(text || "").split(/[,;]/).forEach(function (raw) {
+      if (error) return;
+      var chunk = raw.trim();
+      if (!chunk) return;
+      if (!/^\d+$/.test(chunk)) {
+        error = "Niepoprawny numer strony: " + chunk;
+        return;
+      }
+      var value = Number(chunk);
+      if (value < 1 || value >= total) {
+        error = "Numer strony musi mieścić się w zakresie 1-" + (total - 1) + ".";
+        return;
+      }
+      if (cuts.indexOf(value) === -1) cuts.push(value);
+    });
+    cuts.sort(function (a, b) { return a - b; });
+    return { cuts: cuts, error: error };
+  }
+
+  function afterGroups(cuts, total) {
+    var groups = [];
+    var start = 1;
+    cuts.forEach(function (cut) {
+      groups.push([start, cut]);
+      start = cut + 1;
+    });
+    groups.push([start, total]);
+    return groups;
+  }
+
+  function groupLabels(groups) {
+    return groups.slice(0, 6).map(function (group) {
+      return group[0] === group[1] ? String(group[0]) : group[0] + "-" + group[1];
+    });
+  }
+
   function updateSplitSummary() {
     var file = state.split;
     var box = el("splitSummary");
     box.classList.remove("ready", "invalid");
     var ready = false;
     var text;
+    var mode = splitModeValue();
 
     if (!file || !file.path) {
       text = "Wybierz dokument do podziału.";
-    } else if (splitModeValue() === "pages") {
+    } else if (mode === "after") {
+      var parsedCuts = parseSplitCuts(el("splitCuts").value, file.pages);
+      if (parsedCuts.error) {
+        text = parsedCuts.error;
+        box.classList.add("invalid");
+      } else if (!parsedCuts.cuts.length) {
+        text = "Wpisz numery stron, po których podzielić, np. 5 lub 5, 10.";
+        box.classList.add("invalid");
+      } else {
+        var afterParts = afterGroups(parsedCuts.cuts, file.pages);
+        text = "Powstanie " + afterParts.length + " " + fileWord(afterParts.length) + ": " +
+          groupLabels(afterParts).join(", ") + (afterParts.length > 6 ? ", …" : "") + ".";
+        ready = true;
+      }
+    } else if (mode === "pages") {
       text = "Dokument ma " + file.pages + " " + pageWord(file.pages) + " → powstanie " +
         file.pages + " " + fileWord(file.pages) + " (każda strona osobno).";
       ready = true;
-    } else if (splitModeValue() === "chunk") {
+    } else if (mode === "chunk") {
       var size = Math.max(1, Math.round(numeric("splitChunk", 10)));
       var count = Math.ceil(file.pages / size);
       text = "Dokument ma " + file.pages + " " + pageWord(file.pages) + " → " + count + " " +
         fileWord(count) + " po " + size + " " + pageWord(size) + ".";
       ready = true;
     } else {
-      var parsed = parseSplitRanges(el("splitRanges").value, file.pages);
-      if (parsed.error) {
-        text = parsed.error;
+      var parsedRanges = parseSplitRanges(el("splitRanges").value, file.pages);
+      if (parsedRanges.error) {
+        text = parsedRanges.error;
         box.classList.add("invalid");
-      } else if (!parsed.groups.length) {
+      } else if (!parsedRanges.groups.length) {
         text = "Wpisz numery stron, np. 1-3,4-6,7-9 (każdy zakres = osobny plik).";
         box.classList.add("invalid");
       } else {
-        var labels = parsed.groups.slice(0, 6).map(function (group) {
-          return group[0] === group[1] ? String(group[0]) : group[0] + "-" + group[1];
-        });
-        text = "Powstanie " + parsed.groups.length + " " + fileWord(parsed.groups.length) +
-          ": " + labels.join(", ") + (parsed.groups.length > 6 ? ", …" : "") + ".";
+        text = "Powstanie " + parsedRanges.groups.length + " " +
+          fileWord(parsedRanges.groups.length) + ": " +
+          groupLabels(parsedRanges.groups).join(", ") +
+          (parsedRanges.groups.length > 6 ? ", …" : "") + ".";
         ready = true;
       }
     }
@@ -1933,6 +2004,7 @@
 
   function applySplitMode() {
     var mode = splitModeValue();
+    el("splitCutsFields").classList.toggle("hidden", mode !== "after");
     el("splitChunkFields").classList.toggle("hidden", mode !== "chunk");
     el("splitRangeFields").classList.toggle("hidden", mode !== "ranges");
     updateSplitSummary();
@@ -1943,6 +2015,9 @@
     if (!file || !file.path) return;
     var mode = splitModeValue();
     var spec = { mode: mode };
+    if (mode === "after") {
+      spec.cuts = el("splitCuts").value.trim();
+    }
     if (mode === "chunk") {
       spec.chunk_size = Math.max(1, Math.round(numeric("splitChunk", 10)));
     }
@@ -1953,16 +2028,14 @@
     clearError();
     el("resultCard").classList.add("hidden");
     setBusy(true, "Dzielę dokument...");
-    api("/api/split", { path: file.path, spec: spec })
+    api("/api/split", { path: file.path, spec: spec, ask_folder: true })
       .then(function (result) {
-        if (!result.zip) return result;
-        return apiBinary("/api/download", { path: result.zip }).then(function (binary) {
-          downloadBlob(binary.blob, result.zip_name);
-          return result;
-        });
+        if (result.cancelled) return null;
+        if (!result.download) return result;
+        return downloadSplitParts(result);
       })
       .then(function (result) {
-        showSplitResult(result);
+        if (result) showSplitResult(result);
       })
       .catch(function (error) {
         showError(error.message);
@@ -1972,24 +2045,39 @@
       });
   }
 
+  function downloadSplitParts(result) {
+    var chain = Promise.resolve();
+    (result.parts || []).forEach(function (part) {
+      chain = chain.then(function () {
+        return apiBinary("/api/download", { path: part.path }).then(function (binary) {
+          downloadBlob(binary.blob, part.name);
+        });
+      });
+    });
+    return chain.then(function () {
+      result.downloaded = true;
+      return result;
+    });
+  }
+
   function showSplitResult(result) {
     resetResult();
-    state.lastResult = { output: result.zip ? null : result.directory };
+    var downloaded = !!result.downloaded;
+    state.lastResult = { output: downloaded ? null : result.directory };
     el("resultCard").classList.remove("hidden");
-    if (result.zip) {
-      el("resultTitle").textContent = "Gotowe — pliki w ZIP";
-      el("resultSub").textContent = "Podzielono na " + result.parts.length + " " +
-        fileWord(result.parts.length) + ". Archiwum zapisano w folderze Pobrane.";
-      el("resultPath").textContent = result.zip_name;
+    el("resultTitle").textContent = downloaded ? "Gotowe — pliki pobrane" : "Gotowe";
+    var summary = "Podzielono na " + result.parts.length + " " +
+      fileWord(result.parts.length) + " (" + result.page_count + " " +
+      pageWord(result.page_count) + ").";
+    if (downloaded) {
+      summary += " Pliki zapisano w folderze Pobrane" +
+        (result.parts.length > 1 ? " — jeśli przeglądarka pyta o wiele plików, zezwól." : ".");
       el("revealBtn").classList.add("hidden");
     } else {
-      el("resultTitle").textContent = "Gotowe";
-      el("resultSub").textContent = "Podzielono na " + result.parts.length + " " +
-        fileWord(result.parts.length) + " (" + result.page_count + " " +
-        pageWord(result.page_count) + ").";
-      el("resultPath").textContent = result.directory;
       el("revealBtn").classList.remove("hidden");
     }
+    el("resultSub").textContent = summary;
+    el("resultPath").textContent = downloaded ? "Folder Pobrane" : result.directory;
     el("openBtn").classList.add("hidden");
 
     var list = el("resultList");
@@ -2047,7 +2135,7 @@
       scheduleSave();
     });
   });
-  ["splitChunk", "splitRanges"].forEach(function (id) {
+  ["splitCuts", "splitChunk", "splitRanges"].forEach(function (id) {
     el(id).addEventListener("input", function () {
       updateSplitSummary();
       scheduleSave();

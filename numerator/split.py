@@ -9,9 +9,9 @@ import pymupdf
 
 from .core import _open_pdf, _save_atomically
 from .options import OptionsError, parse_page_ranges
-from .paths import ensure_pdf_source
+from .paths import ensure_pdf_source, is_writable_directory
 
-SPLIT_MODES = ("pages", "chunk", "ranges")
+SPLIT_MODES = ("after", "pages", "chunk", "ranges")
 MAX_PARTS = 200
 
 
@@ -23,14 +23,16 @@ class SplitError(RuntimeError):
 class SplitOptions:
     """Jak podzielić dokument.
 
+    ``after``  - po podanych stronach, np. ``5`` lub ``5,10`` (domyślne),
     ``pages``  - każda strona osobno,
     ``chunk``  - po ``chunk_size`` stron,
     ``ranges`` - według numerów stron, np. ``1-3,4-6,7-9`` (każdy zakres = plik).
     """
 
-    mode: str = "pages"
+    mode: str = "after"
     chunk_size: int = 10
     ranges: str = ""
+    cuts: str = ""
 
     def __post_init__(self) -> None:
         if self.mode not in SPLIT_MODES:
@@ -41,6 +43,8 @@ class SplitOptions:
             raise SplitError("Liczba stron w pliku musi być większa od zera.")
         if not isinstance(self.ranges, str):
             raise SplitError("Numery stron muszą być tekstem, np. 1-3,4-6.")
+        if not isinstance(self.cuts, str):
+            raise SplitError("Numery stron muszą być tekstem, np. 5,10.")
 
 
 @dataclass
@@ -59,6 +63,7 @@ class SplitPart:
 @dataclass
 class SplitResult:
     source: Path
+    directory: Path
     page_count: int
     parts: list[SplitPart]
 
@@ -69,7 +74,35 @@ class SplitResult:
         )
 
 
+def _parse_cuts(text: str, total: int) -> list[int]:
+    numbers: list[int] = []
+    for raw in str(text or "").replace(";", ",").split(","):
+        chunk = raw.strip()
+        if not chunk:
+            continue
+        if not chunk.isdigit():
+            raise SplitError(f"Niepoprawny numer strony: {chunk!r}.")
+        value = int(chunk)
+        if not 1 <= value < total:
+            raise SplitError(
+                f"Numer strony {value} musi mieścić się w zakresie 1-{total - 1}."
+            )
+        numbers.append(value)
+    if not numbers:
+        raise SplitError("Podaj numery stron, po których podzielić, np. 5 lub 5,10.")
+    return sorted(set(numbers))
+
+
 def _page_groups(total: int, options: SplitOptions) -> list[tuple[int, int]]:
+    if options.mode == "after":
+        groups: list[tuple[int, int]] = []
+        start = 1
+        for cut in _parse_cuts(options.cuts, total):
+            groups.append((start, cut))
+            start = cut + 1
+        groups.append((start, total))
+        return groups
+
     if options.mode == "pages":
         return [(number, number) for number in range(1, total + 1)]
 
@@ -87,7 +120,7 @@ def _page_groups(total: int, options: SplitOptions) -> list[tuple[int, int]]:
     if not ranges:
         raise SplitError("Podaj numery stron, np. 1-3,4-6.")
 
-    groups: list[tuple[int, int]] = []
+    groups = []
     for start, end in ranges:
         if start > total:
             raise SplitError(
@@ -105,20 +138,29 @@ def _page_groups(total: int, options: SplitOptions) -> list[tuple[int, int]]:
     return groups
 
 
-def _output_path(source: Path, start: int, end: int) -> Path:
-    stem = f"{source.stem}_strony-{start}" if start == end else f"{source.stem}_strony-{start}-{end}"
-    candidate = source.with_name(f"{stem}.pdf")
+def _output_path(directory: Path, source: Path, start: int, end: int) -> Path:
+    prefix = f"{start}" if start == end else f"{start}-{end}"
+    candidate = directory / f"{prefix}_{source.stem}.pdf"
     index = 1
     while candidate.exists():
         index += 1
-        candidate = source.with_name(f"{stem} ({index}).pdf")
+        candidate = directory / f"{prefix}_{source.stem} ({index}).pdf"
     return candidate
 
 
-def split_pdf(source: str | Path, options: SplitOptions | None = None) -> SplitResult:
-    """Dzieli dokument na osobne pliki zapisywane obok oryginału."""
+def split_pdf(
+    source: str | Path,
+    options: SplitOptions | None = None,
+    destination: str | Path | None = None,
+) -> SplitResult:
+    """Dzieli dokument na pliki zapisywane obok oryginału (lub we wskazanym katalogu)."""
     options = options or SplitOptions()
     source_path = ensure_pdf_source(Path(source))
+    directory = Path(destination).expanduser() if destination else source_path.parent
+    if not directory.is_dir():
+        raise SplitError(f"Nie ma takiego katalogu: {directory}")
+    if not is_writable_directory(directory):
+        raise SplitError(f"Brak prawa zapisu w katalogu: {directory}")
 
     doc = _open_pdf(source_path)
     try:
@@ -145,7 +187,7 @@ def split_pdf(source: str | Path, options: SplitOptions | None = None) -> SplitR
                     ) from exc
                 if metadata:
                     part_doc.set_metadata(metadata)
-                output = _output_path(source_path, start, end)
+                output = _output_path(directory, source_path, start, end)
                 _save_atomically(part_doc, output)
             finally:
                 part_doc.close()
@@ -153,4 +195,6 @@ def split_pdf(source: str | Path, options: SplitOptions | None = None) -> SplitR
     finally:
         doc.close()
 
-    return SplitResult(source=source_path, page_count=total, parts=parts)
+    return SplitResult(
+        source=source_path, directory=directory, page_count=total, parts=parts
+    )

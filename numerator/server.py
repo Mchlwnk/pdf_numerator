@@ -14,7 +14,6 @@ import subprocess
 import tempfile
 import threading
 import time
-import zipfile
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -508,19 +507,31 @@ def _make_handler(app: LocalApp):
             if not isinstance(spec, dict):
                 raise ApiError("Niepoprawne ustawienia dzielenia.")
             options = SplitOptions(
-                mode=str(spec.get("mode", "pages")),
+                mode=str(spec.get("mode", "after")),
                 chunk_size=_int_field(spec, "chunk_size", 10),
                 ranges=str(spec.get("ranges", "")),
+                cuts=str(spec.get("cuts", "")),
             )
-            result = split_pdf(path, options)
+
             source = Path(path)
             staged = app.is_staged(source)
+            destination = None
+            if staged and bool(data.get("ask_folder", True)) and app.dialogs.available:
+                chosen = app.dialogs.ask_directory()
+                if not chosen:
+                    return self._json({"ok": True, "cancelled": True})
+                destination = chosen
+
+            result = split_pdf(path, options, destination=destination)
+            download = app.is_staged(result.directory)
             payload = {
                 "ok": True,
+                "cancelled": False,
                 "source": str(result.source),
+                "directory": str(result.directory),
                 "page_count": result.page_count,
-                "directory": str(result.source.parent),
                 "staged": staged,
+                "download": download,
                 "parts": [
                     {
                         "name": part.path.name,
@@ -532,13 +543,6 @@ def _make_handler(app: LocalApp):
                 ],
                 "warnings": [],
             }
-            if staged:
-                archive_path = source.with_name(f"{source.stem}_podzielony.zip")
-                with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
-                    for part in result.parts:
-                        archive.write(part.path, part.path.name)
-                payload["zip"] = str(archive_path)
-                payload["zip_name"] = archive_path.name
             log.info("Podzielono %s: %s", source.name, result.describe())
             return self._json(payload)
 

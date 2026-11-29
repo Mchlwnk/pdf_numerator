@@ -80,9 +80,11 @@ Uruchomienie nowej wersji programu **zamyka poprzednią kopię** (jeśli jeszcze
 więc zawsze otwiera się aktualna wersja. Numer wersji widać w tytule karty przeglądarki
 i w stopce strony.
 
-- **Podziel PDF** — wybierasz dokument i sposób podziału: każda strona osobno, co X stron
-  albo własne zakresy (`1-3,4-6,7-9`). Pliki powstają obok oryginału; gdy dokument został
-  przeciągnięty, wszystkie części trafiają do jednego ZIP-a w folderze **Pobrane**.
+- **Podziel PDF** — wybierasz dokument i sposób podziału: **po wybranych stronach**
+  (domyślnie — np. `5` daje `1-5` i `6-koniec`, a `5,10` daje trzy pliki), każda strona
+  osobno, co X stron albo własne zakresy (`1-3,4-6,7-9`). Nazwy plików zaczynają się od
+  numerów stron: `1-5_nazwa.pdf`. Części zapisują się obok oryginału; przy przeciągniętym
+  pliku program pyta o folder docelowy (bez ZIP-a).
 
 W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
 kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,

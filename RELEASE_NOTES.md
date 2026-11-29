@@ -27,15 +27,13 @@ Oczekiwana suma:
 
 ## Co nowego w {{VERSION}}
 
-- **nowy tryb „Podziel PDF"** — dzielenie jednego dokumentu na kilka plików:
-  każda strona osobno, co X stron albo według własnych numerów stron
-  (np. `1-3,4-6,7-9`); każdy zakres = osobny plik,
-- **przeciągnięty dokument dzieli się do ZIP-a** w folderze Pobrane; wybrany z dysku
-  zapisuje części obok oryginału,
-- **łatwiejsze łączenie wielu PDF-ów** — zmiana kolejności przez przeciąganie wierszy,
-  przycisk „Wszystkie na końcu" i „Sortuj wg nazwy",
-- **czytelny komunikat dla uszkodzonych PDF-ów** przy składaniu (zamiast błędu serwera),
-- lista plików w trybie składania pokazuje kolejność i miejsce wstawienia każdego pliku,
+- **podział „po wybranych stronach" (domyślny)** — np. `5` daje `1-5` i `6-koniec`,
+  a `5,10` dzieli na trzy pliki,
+- **bez ZIP-a** — wszystkie części zapisują się osobno w katalogu źródłowym; przy
+  przeciągniętym pliku program prosi o folder docelowy,
+- **nazwy od numerów stron**: `1-5_nazwa.pdf`, `12_nazwa.pdf`,
+- opcje podziału w jednej kolumnie (radio buttony pionowo),
+- dzielenie, składanie dokumentów, tryb folderu i jedna instancja programu,
 - **wersja testowa** — stabilna pozostaje 0.5.3.
 
 ## Najważniejsze funkcje

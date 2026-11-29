@@ -383,33 +383,51 @@ def main() -> int:
             check("pick-many bez Tk -> 501", status == 501, str(status))
 
             print("[9] dzielenie przez API")
+            pages_src = make_pdf(tmp / "split-pages.pdf", pages=3)
             status, _, body = call(base + "/api/split", payload={
-                "path": str(splice_main), "spec": {"mode": "pages"},
+                "path": str(pages_src), "spec": {"mode": "pages"},
             })
             split_data = json.loads(body)
             check("split: status", status == 200 and split_data.get("ok") is True, body[:200])
             check("split: 3 pliki", len(split_data["parts"]) == 3,
                   str(len(split_data.get("parts", []))))
-            check("split: pliki istnieją",
-                  all(Path(part["path"]).is_file() for part in split_data["parts"]))
+            check("split: nazwy",
+                  [part["name"] for part in split_data["parts"]] ==
+                  ["1_split-pages.pdf", "2_split-pages.pdf", "3_split-pages.pdf"],
+                  str([part["name"] for part in split_data["parts"]]))
+            check("split: katalog", Path(split_data["directory"]) == pages_src.parent)
             check("split: bez zip", "zip" not in split_data)
+            check("split: download False", split_data["download"] is False)
+
+            after_src = make_pdf(tmp / "split-after.pdf", pages=5)
+            status, _, body = call(base + "/api/split", payload={
+                "path": str(after_src), "spec": {"mode": "after", "cuts": "1, 3"},
+            })
+            after_data = json.loads(body)
+            check("split after: 3 części", len(after_data["parts"]) == 3,
+                  str(len(after_data.get("parts", []))))
+            check("split after: nazwy",
+                  [part["name"] for part in after_data["parts"]] ==
+                  ["1_split-after.pdf", "2-3_split-after.pdf", "4-5_split-after.pdf"],
+                  str([part["name"] for part in after_data["parts"]]))
 
             status, _, body = call(base + "/api/split", payload={
-                "path": staged_insert["path"], "spec": {"mode": "chunk", "chunk_size": 1},
+                "path": staged_insert["path"], "spec": {"mode": "pages"},
             })
             staged_split = json.loads(body)
-            check("split: staged -> zip",
-                  staged_split.get("staged") is True and
-                  str(staged_split.get("zip_name", "")).endswith(".zip"), body[:200])
-            status, _, body = call(base + "/api/download", payload={"path": staged_split["zip"]})
-            check("split: zip do pobrania", status == 200 and body[:2] == b"PK", str(status))
+            check("split: plik z sesji do pobrania", staged_split.get("download") is True,
+                  body[:200])
+            part_path = staged_split["parts"][0]["path"]
+            status, _, body = call(base + "/api/download", payload={"path": part_path})
+            check("split: części do pobrania",
+                  status == 200 and body[:5] == b"%PDF-", str(status))
 
             status, _, body = call(base + "/api/split", payload={
-                "path": str(splice_main), "spec": {"mode": "ranges", "ranges": "1-2"},
+                "path": str(after_src), "spec": {"mode": "after", "cuts": "9"},
             })
-            check("split: zakresy", json.loads(body)["parts"][0]["from_page"] == 1, body[:150])
+            check("split: cięcie poza dokumentem", status == 400, str(status))
             status, _, body = call(base + "/api/split", payload={
-                "path": str(splice_main), "spec": {"mode": "ranges", "ranges": "9-10"},
+                "path": str(after_src), "spec": {"mode": "ranges", "ranges": "9-10"},
             })
             check("split: zakres poza dokumentem", status == 400, str(status))
 
