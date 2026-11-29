@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import zipfile
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,6 +34,7 @@ from .dialogs import DialogHost, DialogUnavailable
 from .fonts import app_resource_dir
 from .options import NumberOptions, OptionsError
 from .paths import PathError, ensure_pdf_source, is_writable_directory
+from .split import SplitError, SplitOptions, split_pdf
 
 log = logging.getLogger(__name__)
 
@@ -361,6 +363,8 @@ def _make_handler(app: LocalApp):
                     return self._handle_pick_folder()
                 if parsed.path == "/api/splice":
                     return self._handle_splice()
+                if parsed.path == "/api/split":
+                    return self._handle_split()
                 if parsed.path == "/api/scan":
                     return self._handle_scan()
                 if parsed.path == "/api/folder-number":
@@ -388,7 +392,7 @@ def _make_handler(app: LocalApp):
                 if parsed.path == "/api/quit":
                     return self._handle_quit()
             except (ApiError, PathError, OptionsError, NumberingError, BatchError,
-                    AssembleError, DialogUnavailable) as exc:
+                    AssembleError, SplitError, DialogUnavailable) as exc:
                 message = getattr(exc, "message", None) or str(exc)
                 log.warning("Błąd %s: %s", parsed.path, message)
                 return self._error(message, getattr(exc, "status", 400))
@@ -496,6 +500,47 @@ def _make_handler(app: LocalApp):
                 "last_number": numbered.last_number if numbered else None,
                 "warnings": [],
             })
+
+        def _handle_split(self) -> None:
+            data = self._json_body()
+            path = _require_path(data)
+            spec = data.get("spec") or {}
+            if not isinstance(spec, dict):
+                raise ApiError("Niepoprawne ustawienia dzielenia.")
+            options = SplitOptions(
+                mode=str(spec.get("mode", "pages")),
+                chunk_size=_int_field(spec, "chunk_size", 10),
+                ranges=str(spec.get("ranges", "")),
+            )
+            result = split_pdf(path, options)
+            source = Path(path)
+            staged = app.is_staged(source)
+            payload = {
+                "ok": True,
+                "source": str(result.source),
+                "page_count": result.page_count,
+                "directory": str(result.source.parent),
+                "staged": staged,
+                "parts": [
+                    {
+                        "name": part.path.name,
+                        "path": str(part.path),
+                        "from_page": part.from_page,
+                        "to_page": part.to_page,
+                    }
+                    for part in result.parts
+                ],
+                "warnings": [],
+            }
+            if staged:
+                archive_path = source.with_name(f"{source.stem}_podzielony.zip")
+                with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+                    for part in result.parts:
+                        archive.write(part.path, part.path.name)
+                payload["zip"] = str(archive_path)
+                payload["zip_name"] = archive_path.name
+            log.info("Podzielono %s: %s", source.name, result.describe())
+            return self._json(payload)
 
         def _handle_pick_folder(self) -> None:
             self._json_body()
@@ -623,14 +668,22 @@ def _make_handler(app: LocalApp):
 
         def _handle_download(self) -> None:
             data = self._json_body()
-            path = Path(_require_path(data))
+            raw = data.get("path")
+            if not isinstance(raw, str) or not raw.strip():
+                raise ApiError("Brak ścieżki do pliku.")
+            path = Path(raw)
+            # Pobierać można wyłącznie pliki z katalogu tymczasowego tej sesji
+            # (także ZIP z podziałem, który nie jest PDF-em).
             if not app.is_staged(path):
                 raise ApiError("Ten plik nie pochodzi z tej sesji.", 403)
+            if not path.is_file():
+                raise ApiError("Plik nie istnieje.")
             payload = path.read_bytes()
             encoded = quote(path.name)
             self._send(
                 payload,
-                content_type="application/pdf",
+                content_type="application/octet-stream" if path.suffix.lower() != ".pdf"
+                else "application/pdf",
                 extra={
                     "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
                     "X-Output-Name": encoded,

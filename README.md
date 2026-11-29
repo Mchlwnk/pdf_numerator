@@ -21,6 +21,8 @@ Kod na licencji MIT, całość (z PyMuPDF) na AGPL-3.0 — szczegóły w [LICENS
 - **wstawianie i zastępowanie stron** - dołóż jeden lub kilka PDF-ów w wybrane miejsce
   głównego dokumentu albo zastąp nimi wybrane strony; numerację wyniku możesz włączyć
   lub wyłączyć,
+- **dzielenie PDF** - podziel dokument na osobne pliki: każda strona osobno, co X stron
+  albo według własnych numerów stron (każdy zakres = jeden plik),
 - **style cyfr** - arabskie, rzymskie (`i, ii, III`) i litery (`a, b`), także **osobna
   numeracja dodatku** (np. treść 1–20, dodatek i–v),
 - **maskowanie starego numeru** - biały prostokąt w miejscu nowego numeru,
@@ -78,6 +80,14 @@ Uruchomienie nowej wersji programu **zamyka poprzednią kopię** (jeśli jeszcze
 więc zawsze otwiera się aktualna wersja. Numer wersji widać w tytule karty przeglądarki
 i w stopce strony.
 
+- **Podziel PDF** — wybierasz dokument i sposób podziału: każda strona osobno, co X stron
+  albo własne zakresy (`1-3,4-6,7-9`). Pliki powstają obok oryginału; gdy dokument został
+  przeciągnięty, wszystkie części trafiają do jednego ZIP-a w folderze **Pobrane**.
+
+W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
+kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,
+a „Sortuj wg nazwy" porządkuje listę alfabetycznie.
+
 Opcje: pozycja numeru (siatka 3×3), numeracja naprzemienna, format (`{n}`, `{n} / {total}`,
 `Strona {n} z {total}`), styl cyfr, dodatek od wskazanej strony, zakresy stron,
 pominięcie pierwszych stron, pierwszy numer, rozmiar czcionki, margines, kolor, krycie,
@@ -117,6 +127,7 @@ od razu i pokazuje podsumowanie.
 numerator/
   core.py      # numerowanie (PyMuPDF), plan numeracji, podgląd, zapis atomowy
   assemble.py  # wstawianie i zastępowanie stron (składanie dokumentu)
+  split.py     # dzielenie dokumentu na kilka plików
   options.py   # NumberOptions, zakresy stron, style cyfr, walidacja i szablony
   paths.py     # nazwy plików wynikowych, ochrona oryginału
   batch.py     # numerowanie całego folderu + raport

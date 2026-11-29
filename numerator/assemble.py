@@ -106,6 +106,18 @@ def _validate_operations(operations: list[SpliceOperation], total_pages: int) ->
                 )
 
 
+def _insert_pages(target: pymupdf.Document, source: pymupdf.Document, start_at: int,
+                  source_label: str, target_label: str) -> None:
+    """Wstawia strony, zamieniając błąd MuPDF na czytelny komunikat."""
+    try:
+        target.insert_pdf(source, start_at=start_at)
+    except Exception as exc:  # noqa: BLE001 - uszkodzone pliki zgłaszają różne wyjątki
+        raise AssembleError(
+            f"Nie mogę wstawić stron z pliku „{source_label}” do „{target_label}” - "
+            f"któryś z plików wygląda na uszkodzony ({exc})."
+        ) from exc
+
+
 def splice_pdfs(
     main: str | Path,
     operations: list[SpliceOperation],
@@ -146,13 +158,15 @@ def splice_pdfs(
             try:
                 inserted += source.page_count
                 if operation.mode == "insert":
-                    doc.insert_pdf(source, start_at=operation.after_page)
+                    _insert_pages(doc, source, operation.after_page,
+                                  Path(operation.path).name, main_path.name)
                 else:
                     start = operation.replace_from - 1
                     end = operation.replace_to - 1
                     replaced += end - start + 1
                     doc.delete_pages(start, end)
-                    doc.insert_pdf(source, start_at=start)
+                    _insert_pages(doc, source, start, Path(operation.path).name,
+                                  main_path.name)
             finally:
                 source.close()
 

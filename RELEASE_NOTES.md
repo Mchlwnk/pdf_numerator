@@ -27,17 +27,16 @@ Oczekiwana suma:
 
 ## Co nowego w {{VERSION}}
 
-- **poprawka: brak przycisku przy wyłączonej numeracji** — panel ustawień numeracji jest
-  ukrywany, więc przycisk „Wstaw bez numeracji" przeniesiono do panelu składania;
-  akcja jest zawsze dostępna,
-- **pasek postępu w trybie składania** — widoczny także wtedy, gdy numeracja jest wyłączona,
-- **ustawienia numeracji nie są walidowane, gdy numeracja jest wyłączona**,
-- składanie dokumentów: dla każdego pliku osobno „wstaw po stronie N" albo „zastąp
-  zakres stron" (numery odnoszą się do oryginału),
-- opcjonalna numeracja po złożeniu: `nazwa_zlozony.pdf` (bez numerów) lub
-  `nazwa_numerowany.pdf`,
-- tryb folderu z listą plików i postępem „3 / 12", jedna instancja programu,
-- wersja widoczna w tytule karty i stopce.
+- **nowy tryb „Podziel PDF"** — dzielenie jednego dokumentu na kilka plików:
+  każda strona osobno, co X stron albo według własnych numerów stron
+  (np. `1-3,4-6,7-9`); każdy zakres = osobny plik,
+- **przeciągnięty dokument dzieli się do ZIP-a** w folderze Pobrane; wybrany z dysku
+  zapisuje części obok oryginału,
+- **łatwiejsze łączenie wielu PDF-ów** — zmiana kolejności przez przeciąganie wierszy,
+  przycisk „Wszystkie na końcu" i „Sortuj wg nazwy",
+- **czytelny komunikat dla uszkodzonych PDF-ów** przy składaniu (zamiast błędu serwera),
+- lista plików w trybie składania pokazuje kolejność i miejsce wstawienia każdego pliku,
+- **wersja testowa** — stabilna pozostaje 0.5.3.
 
 ## Najważniejsze funkcje
 

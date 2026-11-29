@@ -276,6 +276,9 @@
   .insert-op input[type="number"] { width: 62px; padding: 3px 6px; font-size: 12.5px; }
   .insert-op input[type="number"]:disabled { opacity: .45; }
   .insert-op .range-sep { color: var(--muted); }
+  .insert-toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .insert-list li.dragging { opacity: .45; }
+  .insert-list li.drop-target { box-shadow: inset 0 0 0 2px var(--accent); }
   .composer-summary {
     margin-top: 4px; padding: 10px 12px; border-radius: 9px; font-size: 13px;
     background: #f7f8fc; border: 1px solid var(--line); color: var(--muted);
@@ -331,6 +334,7 @@
     <button class="mode active" id="modeFile" role="tab" aria-selected="true">Jeden plik</button>
     <button class="mode" id="modeFolder" role="tab" aria-selected="false">Cały folder</button>
     <button class="mode" id="modeSplice" role="tab" aria-selected="false">Wstaw / zastąp strony</button>
+    <button class="mode" id="modeSplit" role="tab" aria-selected="false">Podziel PDF</button>
   </div>
 
   <!-- tryb: jeden plik -->
@@ -402,6 +406,10 @@
         </div>
         <input type="file" id="insertFileInput" accept="application/pdf,.pdf" multiple class="hidden">
         <ul class="filelist insert-list hidden" id="insertList"></ul>
+        <div class="insert-toolbar hidden" id="insertToolbar">
+          <button class="chip" id="appendAllBtn" title="Ustaw wszystkie pliki jeden po drugim na końcu dokumentu">Wszystkie na końcu</button>
+          <button class="chip" id="sortInsertsBtn" title="Posortuj listę alfabetycznie">Sortuj wg nazwy</button>
+        </div>
       </div>
 
       <div class="composer-summary" id="spliceSummary">Wybierz dokument główny i pliki do wstawienia.</div>
@@ -413,6 +421,58 @@
 
       <div class="actions" id="spliceActions">
         <button class="primary" id="spliceRunBtn" disabled>Złóż dokument</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- tryb: podziel PDF -->
+  <div id="splitBlock" class="hidden">
+    <section class="card composer">
+      <h2>Podziel PDF na kilka plików</h2>
+
+      <div class="field">
+        <span class="label">Dokument do podziału</span>
+        <div class="dropzone compact" id="splitDropzone" tabindex="0" role="button"
+             aria-label="Wybierz lub przeciągnij PDF do podziału">
+          <div class="dz-title" id="splitDropTitle">Przeciągnij PDF tutaj</div>
+          <div class="dz-sub" id="splitDropSub">albo kliknij, aby wybrać z dysku</div>
+        </div>
+        <input type="file" id="splitFileInput" accept="application/pdf,.pdf" class="hidden">
+      </div>
+
+      <div class="field">
+        <span class="label">Jak podzielić</span>
+        <div class="chips">
+          <label class="checkline"><input type="radio" name="splitMode" value="pages" checked> każda strona osobno</label>
+          <label class="checkline"><input type="radio" name="splitMode" value="chunk"> co X stron</label>
+          <label class="checkline"><input type="radio" name="splitMode" value="ranges"> według numerów stron</label>
+        </div>
+      </div>
+
+      <div class="row hidden" id="splitChunkFields">
+        <div class="field">
+          <label class="label" for="splitChunk">Ile stron w jednym pliku</label>
+          <input type="number" id="splitChunk" min="1" max="500" step="1" value="10">
+        </div>
+      </div>
+
+      <div class="row hidden" id="splitRangeFields">
+        <div class="field">
+          <label class="label" for="splitRanges">Numery stron</label>
+          <input type="text" id="splitRanges" placeholder="np. 1-3,4-6,7-9" spellcheck="false">
+          <div class="hint">Każdy zakres = osobny plik. Zapis jak w drukarce: <code>1-3</code>, <code>5</code>, <code>8-</code>.</div>
+        </div>
+      </div>
+
+      <div class="composer-summary" id="splitSummary">Wybierz dokument do podziału.</div>
+
+      <div class="progress hidden" id="splitProgress">
+        <div class="bar"></div>
+        <span id="splitProgressText">Dzielę dokument...</span>
+      </div>
+
+      <div class="actions" id="splitActions">
+        <button class="primary" id="splitRunBtn" disabled>Podziel PDF</button>
       </div>
     </section>
   </div>
@@ -656,7 +716,10 @@
     jobId: null,
     jobTimer: null,
     spliceReady: false,
+    splitReady: false,
+    dragIndex: null,
     splice: { main: null, inserts: [], mode: "insert" },
+    split: { path: null, name: null, pages: null },
     lastResult: null
   };
   var canPick = false;
@@ -671,6 +734,7 @@
   var workspace = el("workspace");
   var runBtn = el("runBtn");
   var spliceRunBtn = el("spliceRunBtn");
+  var splitRunBtn = el("splitRunBtn");
   var previewImg = el("previewImg");
   var previewLoading = el("previewLoading");
   var previewEmpty = el("previewEmpty");
@@ -825,7 +889,10 @@
       mirror: el("mirror").checked,
       suffix: el("suffix").value,
       recursive: el("recursive").checked,
-      numberAfter: el("numberAfter").checked
+      numberAfter: el("numberAfter").checked,
+      splitMode: splitModeValue(),
+      splitChunk: el("splitChunk").value,
+      splitRanges: el("splitRanges").value
     };
   }
 
@@ -877,6 +944,11 @@
     setValue("suffix", data.suffix);
     setValue("recursive", data.recursive);
     setValue("numberAfter", data.numberAfter);
+    setValue("splitChunk", data.splitChunk);
+    setValue("splitRanges", data.splitRanges);
+    var splitRadio = data.splitMode &&
+      document.querySelector('input[name="splitMode"][value="' + data.splitMode + '"]');
+    if (splitRadio) splitRadio.checked = true;
     updateOpacityLabel();
   }
 
@@ -901,6 +973,9 @@
     el("mirror").checked = false;
     el("suffix").value = "_numerowany";
     el("numberAfter").checked = true;
+    el("splitChunk").value = "10";
+    el("splitRanges").value = "";
+    document.querySelector('input[name="splitMode"][value="pages"]').checked = true;
     updateOpacityLabel();
     updatePreviewExample();
     schedulePreview(0);
@@ -913,24 +988,36 @@
     el("modeFile").classList.toggle("active", mode === "file");
     el("modeFolder").classList.toggle("active", mode === "folder");
     el("modeSplice").classList.toggle("active", mode === "splice");
+    el("modeSplit").classList.toggle("active", mode === "split");
     el("modeFile").setAttribute("aria-selected", mode === "file" ? "true" : "false");
     el("modeFolder").setAttribute("aria-selected", mode === "folder" ? "true" : "false");
     el("modeSplice").setAttribute("aria-selected", mode === "splice" ? "true" : "false");
+    el("modeSplit").setAttribute("aria-selected", mode === "split" ? "true" : "false");
     el("fileBlock").classList.toggle("hidden", mode !== "file");
     el("folderBlock").classList.toggle("hidden", mode !== "folder");
     el("spliceBlock").classList.toggle("hidden", mode !== "splice");
+    el("splitBlock").classList.toggle("hidden", mode !== "split");
     el("previewCard").classList.toggle("hidden", mode !== "file");
     el("folderPanel").classList.toggle("hidden", mode !== "folder");
-    el("optionsActions").classList.toggle("hidden", mode === "splice");
+    el("optionsActions").classList.toggle("hidden", mode === "splice" || mode === "split");
     el("spliceActions").classList.toggle("hidden", mode !== "splice");
-    workspace.classList.toggle("single", mode === "splice");
+    el("splitActions").classList.toggle("hidden", mode !== "split");
+    workspace.classList.toggle("single", mode === "splice" || mode === "split");
     el("againBtn").classList.toggle("hidden", mode !== "file");
 
     var ready = mode === "file" ? !!state.path
       : mode === "folder" ? !!state.folder
-      : !!(state.splice.main && state.splice.inserts.length);
-    workspace.classList.toggle("hidden", !ready);
+      : mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
+      : !!state.split.path;
+    var showWorkspace = mode === "file" ? !!state.path
+      : mode === "folder" ? !!state.folder
+      : mode === "splice" ? (!!(state.splice.main && state.splice.inserts.length) &&
+                            el("numberAfter").checked)
+      : false;
+    workspace.classList.toggle("hidden", !showWorkspace);
     runBtn.disabled = state.busy || !ready;
+    spliceRunBtn.disabled = state.busy || !state.spliceReady;
+    splitRunBtn.disabled = state.busy || !state.splitReady;
     el("resultCard").classList.add("hidden");
     clearError();
     updateRunLabel();
@@ -951,6 +1038,9 @@
       var label = numbering ? verb + " i ponumeruj" : verb + " bez numeracji";
       runBtn.textContent = label;
       spliceRunBtn.textContent = label;
+    } else if (state.mode === "split") {
+      runBtn.textContent = "Podziel PDF";
+      splitRunBtn.textContent = "Podziel PDF";
     } else {
       runBtn.textContent = "Ponumeruj strony";
     }
@@ -1076,6 +1166,10 @@
     if (state.mode === "splice") return;
     var file = event.dataTransfer.files && event.dataTransfer.files[0];
     if (file) {
+      if (state.mode === "split") {
+        setSplitFromFile(file);
+        return;
+      }
       if (state.mode !== "file") setMode("file");
       acceptLocalFile(file);
     }
@@ -1224,6 +1318,10 @@
     setMode("splice");
     updateSpliceSummary();
     renderInserts();
+  });
+  el("modeSplit").addEventListener("click", function () {
+    setMode("split");
+    applySplitMode();
   });
 
   // --- wstaw / zastąp strony ------------------------------------------------
@@ -1429,11 +1527,25 @@
 
       row.appendChild(head);
       row.appendChild(op);
+      row.draggable = true;
+      row.addEventListener("dragstart", function (event) {
+        state.dragIndex = index;
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = "move";
+          try { event.dataTransfer.setData("text/plain", String(index)); } catch (error) { /* ignorujemy */ }
+        }
+        row.classList.add("dragging");
+      });
+      row.addEventListener("dragend", function () {
+        state.dragIndex = null;
+        clearDragClasses();
+      });
       list.appendChild(row);
       applyRowState(row, item);
     });
 
     list.classList.toggle("hidden", items.length === 0);
+    el("insertToolbar").classList.toggle("hidden", items.length === 0);
     updateSpliceSummary();
   }
 
@@ -1691,6 +1803,312 @@
     renderInserts();
   });
 
+  // --- podziel pdf ----------------------------------------------------------
+  function splitModeValue() {
+    var checked = document.querySelector('input[name="splitMode"]:checked');
+    return checked ? checked.value : "pages";
+  }
+
+  function setSplitFile(info) {
+    state.split = {
+      path: info.path,
+      name: info.name,
+      pages: info.page_count,
+      staged: !!info.staged
+    };
+    el("splitDropTitle").textContent = info.name;
+    el("splitDropSub").textContent = info.page_count + " " + pageWord(info.page_count) +
+      (info.staged ? " · kopia tymczasowa" : "") + " — kliknij, aby zmienić";
+    updateSplitSummary();
+  }
+
+  function setSplitFromFile(file) {
+    if (!/\.pdf$/i.test(file.name)) {
+      showError("To nie jest plik PDF.");
+      return;
+    }
+    clearError();
+    setBusy(true, "Przygotowuję dokument...");
+    stageForSplice(file)
+      .then(function (info) { setSplitFile(info); })
+      .catch(function (error) { showError(error.message); })
+      .then(function () { setBusy(false); });
+  }
+
+  function pickSplitFile() {
+    if (state.busy) return;
+    if (!canPick) { el("splitFileInput").click(); return; }
+    clearError();
+    setBusy(true, "Czekam na wybór pliku...");
+    api("/api/pick", {}).then(function (result) {
+      if (result.cancelled) return;
+      setSplitFile(result);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+    });
+  }
+
+  function parseSplitRanges(text, total) {
+    var groups = [];
+    var error = null;
+    String(text || "").split(/[,;]/).forEach(function (raw) {
+      if (error) return;
+      var chunk = raw.trim().replace(/\s+/g, "");
+      if (!chunk) return;
+      var parts = chunk.split("-");
+      if (parts.length > 2 || !/^\d+$/.test(parts[0])) {
+        error = "Niepoprawny zakres: " + raw.trim();
+        return;
+      }
+      var start = Number(parts[0]);
+      var end = start;
+      if (parts.length === 2) {
+        if (!parts[1]) {
+          end = total;
+        } else if (/^\d+$/.test(parts[1])) {
+          end = Number(parts[1]);
+        } else {
+          error = "Niepoprawny zakres: " + raw.trim();
+          return;
+        }
+      }
+      if (start < 1 || end < start) {
+        error = "Zakres " + raw.trim() + " jest odwrócony.";
+        return;
+      }
+      if (end > total) {
+        error = "Zakres " + raw.trim() + " jest poza dokumentem (1-" + total + ").";
+        return;
+      }
+      groups.push([start, end]);
+    });
+    return { groups: groups, error: error };
+  }
+
+  function updateSplitSummary() {
+    var file = state.split;
+    var box = el("splitSummary");
+    box.classList.remove("ready", "invalid");
+    var ready = false;
+    var text;
+
+    if (!file || !file.path) {
+      text = "Wybierz dokument do podziału.";
+    } else if (splitModeValue() === "pages") {
+      text = "Dokument ma " + file.pages + " " + pageWord(file.pages) + " → powstanie " +
+        file.pages + " " + fileWord(file.pages) + " (każda strona osobno).";
+      ready = true;
+    } else if (splitModeValue() === "chunk") {
+      var size = Math.max(1, Math.round(numeric("splitChunk", 10)));
+      var count = Math.ceil(file.pages / size);
+      text = "Dokument ma " + file.pages + " " + pageWord(file.pages) + " → " + count + " " +
+        fileWord(count) + " po " + size + " " + pageWord(size) + ".";
+      ready = true;
+    } else {
+      var parsed = parseSplitRanges(el("splitRanges").value, file.pages);
+      if (parsed.error) {
+        text = parsed.error;
+        box.classList.add("invalid");
+      } else if (!parsed.groups.length) {
+        text = "Wpisz numery stron, np. 1-3,4-6,7-9 (każdy zakres = osobny plik).";
+        box.classList.add("invalid");
+      } else {
+        var labels = parsed.groups.slice(0, 6).map(function (group) {
+          return group[0] === group[1] ? String(group[0]) : group[0] + "-" + group[1];
+        });
+        text = "Powstanie " + parsed.groups.length + " " + fileWord(parsed.groups.length) +
+          ": " + labels.join(", ") + (parsed.groups.length > 6 ? ", …" : "") + ".";
+        ready = true;
+      }
+    }
+
+    box.textContent = text;
+    if (ready) box.classList.add("ready");
+    state.splitReady = ready;
+    if (state.mode === "split") splitRunBtn.disabled = state.busy || !ready;
+    updateRunLabel();
+  }
+
+  function applySplitMode() {
+    var mode = splitModeValue();
+    el("splitChunkFields").classList.toggle("hidden", mode !== "chunk");
+    el("splitRangeFields").classList.toggle("hidden", mode !== "ranges");
+    updateSplitSummary();
+  }
+
+  function runSplit() {
+    var file = state.split;
+    if (!file || !file.path) return;
+    var mode = splitModeValue();
+    var spec = { mode: mode };
+    if (mode === "chunk") {
+      spec.chunk_size = Math.max(1, Math.round(numeric("splitChunk", 10)));
+    }
+    if (mode === "ranges") {
+      spec.ranges = el("splitRanges").value.trim();
+    }
+
+    clearError();
+    el("resultCard").classList.add("hidden");
+    setBusy(true, "Dzielę dokument...");
+    api("/api/split", { path: file.path, spec: spec })
+      .then(function (result) {
+        if (!result.zip) return result;
+        return apiBinary("/api/download", { path: result.zip }).then(function (binary) {
+          downloadBlob(binary.blob, result.zip_name);
+          return result;
+        });
+      })
+      .then(function (result) {
+        showSplitResult(result);
+      })
+      .catch(function (error) {
+        showError(error.message);
+      })
+      .then(function () {
+        setBusy(false);
+      });
+  }
+
+  function showSplitResult(result) {
+    resetResult();
+    state.lastResult = { output: result.zip ? null : result.directory };
+    el("resultCard").classList.remove("hidden");
+    if (result.zip) {
+      el("resultTitle").textContent = "Gotowe — pliki w ZIP";
+      el("resultSub").textContent = "Podzielono na " + result.parts.length + " " +
+        fileWord(result.parts.length) + ". Archiwum zapisano w folderze Pobrane.";
+      el("resultPath").textContent = result.zip_name;
+      el("revealBtn").classList.add("hidden");
+    } else {
+      el("resultTitle").textContent = "Gotowe";
+      el("resultSub").textContent = "Podzielono na " + result.parts.length + " " +
+        fileWord(result.parts.length) + " (" + result.page_count + " " +
+        pageWord(result.page_count) + ").";
+      el("resultPath").textContent = result.directory;
+      el("revealBtn").classList.remove("hidden");
+    }
+    el("openBtn").classList.add("hidden");
+
+    var list = el("resultList");
+    list.innerHTML = "";
+    result.parts.forEach(function (part) {
+      var item = document.createElement("li");
+      var name = document.createElement("span");
+      name.className = "name";
+      name.textContent = part.name;
+      var out = document.createElement("span");
+      out.className = "out";
+      out.textContent = part.from_page === part.to_page
+        ? "str. " + part.from_page
+        : "str. " + part.from_page + "-" + part.to_page;
+      item.appendChild(name);
+      item.appendChild(out);
+      list.appendChild(item);
+    });
+    list.classList.remove("hidden");
+    el("resultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  el("splitDropzone").addEventListener("click", pickSplitFile);
+  el("splitDropzone").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pickSplitFile(); }
+  });
+  el("splitFileInput").addEventListener("change", function () {
+    var file = el("splitFileInput").files && el("splitFileInput").files[0];
+    if (file) setSplitFromFile(file);
+    el("splitFileInput").value = "";
+  });
+  ["dragenter", "dragover"].forEach(function (type) {
+    el("splitDropzone").addEventListener(type, function (event) {
+      if (!event.dataTransfer) return;
+      event.preventDefault();
+      el("splitDropzone").classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    el("splitDropzone").addEventListener(type, function () {
+      el("splitDropzone").classList.remove("dragover");
+    });
+  });
+  el("splitDropzone").addEventListener("drop", function (event) {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var file = event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) setSplitFromFile(file);
+  });
+
+  document.querySelectorAll('input[name="splitMode"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      applySplitMode();
+      scheduleSave();
+    });
+  });
+  ["splitChunk", "splitRanges"].forEach(function (id) {
+    el(id).addEventListener("input", function () {
+      updateSplitSummary();
+      scheduleSave();
+    });
+  });
+
+  // --- lista wstawiania: kolejność, sortowanie, „na końcu" ------------------
+  el("appendAllBtn").addEventListener("click", function () {
+    if (!state.splice.main) {
+      showError("Najpierw wybierz dokument główny.");
+      return;
+    }
+    state.splice.inserts.forEach(function (item) {
+      item.mode = "insert";
+      item.after = state.splice.main.pages;
+    });
+    renderInserts();
+  });
+
+  el("sortInsertsBtn").addEventListener("click", function () {
+    state.splice.inserts.sort(function (a, b) {
+      return a.name.localeCompare(b.name, "pl", { numeric: true, sensitivity: "base" });
+    });
+    renderInserts();
+  });
+
+  function clearDragClasses() {
+    Array.prototype.forEach.call(el("insertList").children, function (row) {
+      row.classList.remove("dragging", "drop-target");
+    });
+  }
+
+  el("insertList").addEventListener("dragover", function (event) {
+    if (state.dragIndex === null) return;
+    event.preventDefault();
+    clearDragClasses();
+    var row = event.target.closest("li[data-index]");
+    if (row) row.classList.add("drop-target");
+  });
+
+  el("insertList").addEventListener("drop", function (event) {
+    if (state.dragIndex === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var row = event.target.closest("li[data-index]");
+    if (!row) return;
+    var target = Number(row.dataset.index);
+    var from = state.dragIndex;
+    state.dragIndex = null;
+    if (!isFinite(target) || target === from) { clearDragClasses(); return; }
+    var items = state.splice.inserts;
+    var moved = items.splice(from, 1)[0];
+    items.splice(target, 0, moved);
+    renderInserts();
+  });
+
+  el("insertList").addEventListener("dragend", function () {
+    state.dragIndex = null;
+    clearDragClasses();
+  });
+
   // --- podgląd --------------------------------------------------------------
   function previewTarget() {
     if (state.mode === "folder") return null;
@@ -1816,20 +2234,25 @@
     state.busy = busy;
     dropzone.classList.toggle("busy", busy);
     var inSplice = state.mode === "splice";
-    el("progress").classList.toggle("hidden", !busy || inSplice);
+    var inSplit = state.mode === "split";
+    el("progress").classList.toggle("hidden", !busy || inSplice || inSplit);
     el("spliceProgress").classList.toggle("hidden", !busy || !inSplice);
+    el("splitProgress").classList.toggle("hidden", !busy || !inSplit);
     if (text) {
       el("progressText").textContent = text;
       el("spliceProgressText").textContent = text;
+      el("splitProgressText").textContent = text;
     }
     document.querySelectorAll("button").forEach(function (button) {
       if (button !== runBtn) button.disabled = busy;
     });
     var ready = state.mode === "file" ? !!state.path
       : state.mode === "folder" ? (!!state.folder && state.folder.pdf_count > 0)
-      : !!(state.splice.main && state.splice.inserts.length);
+      : state.mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
+      : !!state.split.path;
     runBtn.disabled = busy || !ready;
     spliceRunBtn.disabled = busy || !state.spliceReady;
+    splitRunBtn.disabled = busy || !state.splitReady;
     prevBtn.disabled = busy || !state.previewTotal || (state.previewPage || 1) <= 1;
     nextBtn.disabled = busy || !state.previewTotal || state.previewPage >= state.previewTotal;
   }
@@ -1838,6 +2261,7 @@
     if (state.busy) return;
     if (state.mode === "folder") return runFolder();
     if (state.mode === "splice") return runSplice();
+    if (state.mode === "split") return runSplit();
 
     if (!state.path) return;
     clearError();
@@ -2008,6 +2432,7 @@
 
   runBtn.addEventListener("click", run);
   spliceRunBtn.addEventListener("click", run);
+  splitRunBtn.addEventListener("click", run);
   el("againBtn").addEventListener("click", function () { resetFile(); pickNative(); });
 
   el("revealBtn").addEventListener("click", function () {
@@ -2088,6 +2513,7 @@
   setMode("file");
   renderInserts();
   updateSpliceSummary();
+  applySplitMode();
 
   fetch("/api/health").then(function (r) { return r.json(); }).then(function (info) {
     canPick = !!info.can_pick;

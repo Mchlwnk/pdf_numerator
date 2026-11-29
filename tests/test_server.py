@@ -382,7 +382,38 @@ def main() -> int:
             status, _, body = call(base + "/api/pick-many", payload={})
             check("pick-many bez Tk -> 501", status == 501, str(status))
 
-            print("[9] probka napisu")
+            print("[9] dzielenie przez API")
+            status, _, body = call(base + "/api/split", payload={
+                "path": str(splice_main), "spec": {"mode": "pages"},
+            })
+            split_data = json.loads(body)
+            check("split: status", status == 200 and split_data.get("ok") is True, body[:200])
+            check("split: 3 pliki", len(split_data["parts"]) == 3,
+                  str(len(split_data.get("parts", []))))
+            check("split: pliki istnieją",
+                  all(Path(part["path"]).is_file() for part in split_data["parts"]))
+            check("split: bez zip", "zip" not in split_data)
+
+            status, _, body = call(base + "/api/split", payload={
+                "path": staged_insert["path"], "spec": {"mode": "chunk", "chunk_size": 1},
+            })
+            staged_split = json.loads(body)
+            check("split: staged -> zip",
+                  staged_split.get("staged") is True and
+                  str(staged_split.get("zip_name", "")).endswith(".zip"), body[:200])
+            status, _, body = call(base + "/api/download", payload={"path": staged_split["zip"]})
+            check("split: zip do pobrania", status == 200 and body[:2] == b"PK", str(status))
+
+            status, _, body = call(base + "/api/split", payload={
+                "path": str(splice_main), "spec": {"mode": "ranges", "ranges": "1-2"},
+            })
+            check("split: zakresy", json.loads(body)["parts"][0]["from_page"] == 1, body[:150])
+            status, _, body = call(base + "/api/split", payload={
+                "path": str(splice_main), "spec": {"mode": "ranges", "ranges": "9-10"},
+            })
+            check("split: zakres poza dokumentem", status == 400, str(status))
+
+            print("[10] probka napisu")
             status, headers, body = call(base + "/api/label-sample", payload={
                 "path": str(style_src),
                 "options": {"style": "roman", "template": "Strona {n} z {total}"},
@@ -398,13 +429,13 @@ def main() -> int:
             })
             check("probka dla pominiętej strony to blad", status == 400, str(status))
 
-            print("[10] wybor pliku bez Tk i 404")
+            print("[11] wybor pliku bez Tk i 404")
             status, _, body = call(base + "/api/pick", payload={})
             check("pick bez Tk -> 501", status == 501, str(status))
             status, _, body = call(base + "/api/nieznany", payload={})
             check("nieznany endpoint", status == 404, str(status))
 
-            print("[11] zamkniecie")
+            print("[12] zamkniecie")
             status, _, body = call(base + "/api/quit", payload={})
             check("quit ok", status == 200 and json.loads(body)["ok"] is True)
         finally:

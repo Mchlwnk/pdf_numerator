@@ -18,12 +18,15 @@ from numerator import (  # noqa: E402
     OptionsError,
     PathError,
     SpliceOperation,
+    SplitError,
+    SplitOptions,
     build_plan,
     number_pdf,
     parse_hex_color,
     render_label_sample,
     render_preview,
     splice_pdfs,
+    split_pdf,
     to_alpha,
     to_roman,
 )
@@ -602,6 +605,59 @@ def main() -> int:
             check("brak plików do wstawienia", False, "brak wyjątku")
         except AssembleError:
             check("brak plików do wstawienia", True)
+
+        print("[20] dzielenie PDF")
+        split_src = labeled(tmp / "dziel.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        split_digest = hashlib.sha256(split_src.read_bytes()).hexdigest()
+
+        pages_result = split_pdf(split_src, SplitOptions(mode="pages"))
+        check("pages: liczba plików", len(pages_result.parts) == 6,
+              str(len(pages_result.parts)))
+        check("pages: nazwy plików",
+              [part.path.name for part in pages_result.parts] ==
+              [f"dziel_strony-{index}.pdf" for index in range(1, 7)],
+              str([part.path.name for part in pages_result.parts]))
+        with pymupdf.open(pages_result.parts[2].path) as doc:
+            check("pages: zawartość", doc.page_count == 1 and "P3" in doc[0].get_text())
+        check("oryginał nietknięty",
+              hashlib.sha256(split_src.read_bytes()).hexdigest() == split_digest)
+
+        chunk_result = split_pdf(split_src, SplitOptions(mode="chunk", chunk_size=2))
+        check("chunk: liczba plików", len(chunk_result.parts) == 3, str(len(chunk_result.parts)))
+        check("chunk: zakresy",
+              [(part.from_page, part.to_page) for part in chunk_result.parts] ==
+              [(1, 2), (3, 4), (5, 6)],
+              str([(part.from_page, part.to_page) for part in chunk_result.parts]))
+        with pymupdf.open(chunk_result.parts[1].path) as doc:
+            texts = [doc[i].get_text().strip() for i in range(doc.page_count)]
+            check("chunk: zawartość", "P3" in texts[0] and "P4" in texts[1], str(texts))
+
+        big_chunk = split_pdf(split_src, SplitOptions(mode="chunk", chunk_size=10))
+        check("chunk większy niż dokument", len(big_chunk.parts) == 1 and
+              big_chunk.parts[0].to_page == 6, str(big_chunk.parts))
+
+        ranges_result = split_pdf(split_src, SplitOptions(mode="ranges", ranges="1-2,3-4,5-6"))
+        check("ranges: liczba plików", len(ranges_result.parts) == 3,
+              str(len(ranges_result.parts)))
+        open_range = split_pdf(split_src, SplitOptions(mode="ranges", ranges="1-4,5-"))
+        check("ranges: otwarty koniec",
+              [(part.from_page, part.to_page) for part in open_range.parts] == [(1, 4), (5, 6)],
+              str([(part.from_page, part.to_page) for part in open_range.parts]))
+
+        second_pages = split_pdf(split_src, SplitOptions(mode="pages"))
+        check("kolizja nazw", second_pages.parts[0].path.name == "dziel_strony-1 (2).pdf",
+              second_pages.parts[0].path.name)
+
+        for label, options in (
+            ("puste zakresy", SplitOptions(mode="ranges", ranges="")),
+            ("zakres poza dokumentem", SplitOptions(mode="ranges", ranges="5-9")),
+            ("błędny zapis", SplitOptions(mode="ranges", ranges="abc")),
+        ):
+            try:
+                split_pdf(split_src, options)
+                check(label, False, "brak wyjątku")
+            except SplitError:
+                check(label, True)
 
     print()
     if failures:

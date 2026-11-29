@@ -1,6 +1,7 @@
 """Publiczne API pakietu numerator."""
 
 from .assemble import AssembleError, SpliceOperation, SpliceResult, splice_pdfs
+from .split import SplitError, SplitOptions, SplitPart, SplitResult, split_pdf
 from .core import (
     LabelPlan,
     NumberingError,
@@ -42,6 +43,10 @@ __all__ = [
     "PreviewImage",
     "SpliceOperation",
     "SpliceResult",
+    "SplitError",
+    "SplitOptions",
+    "SplitPart",
+    "SplitResult",
     "build_plan",
     "format_label",
     "format_number",
@@ -54,8 +59,9 @@ __all__ = [
     "render_preview",
     "resolve_output",
     "splice_pdfs",
+    "split_pdf",
     "to_alpha",
     "to_roman",
 ]
 
-__version__ = "0.5.3"
+__version__ = "0.6.0"
