@@ -914,6 +914,108 @@ def main() -> int:
                       "Po obrocie" in rotated_texts and
                       "Strona testowa" not in rotated_texts, str(rotated_texts))
 
+        def dark_box(page: pymupdf.Page, dpi: int = 72):
+            rendered = page.get_pixmap(dpi=dpi, alpha=False)
+            min_x = min_y = 10 ** 6
+            max_x = max_y = -1
+            for row in range(rendered.height):
+                base = row * rendered.stride
+                for column in range(rendered.width):
+                    offset = base + column * rendered.n
+                    if (rendered.samples[offset] < 40 and
+                            rendered.samples[offset + 1] < 40 and
+                            rendered.samples[offset + 2] < 40):
+                        min_x = min(min_x, column)
+                        max_x = max(max_x, column)
+                        min_y = min(min_y, row)
+                        max_y = max(max_y, row)
+            if max_x < 0:
+                return None
+            return min_x, min_y, max_x, max_y
+
+        image_png = tmp / "logo.png"
+        mark = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
+        mark.save(image_png)
+        image_bytes = image_png.read_bytes()
+
+        image_src = tmp / "obraz.pdf"
+        image_doc = pymupdf.open()
+        image_doc.new_page(width=300, height=200)
+        image_doc.save(image_src)
+        image_doc.close()
+
+        image_session = EditorSession(image_src)
+        stored = image_session.store_image("logo.png", image_bytes)
+        check("edytor: obraz zapisany w sesji", stored.width == 40 and stored.height == 20,
+              f"{stored.width}x{stored.height}")
+        check("edytor: nazwa obrazu", stored.name == "logo.png", stored.name)
+        image_session.add_image(1, x=100, y=60, width=80, image_id=stored.id)
+        image_page = image_session.render_page(1)
+        image_doc_check = pymupdf.open(image_session.working)
+        try:
+            box = dark_box(image_doc_check[0])
+        finally:
+            image_doc_check.close()
+        check("edytor: obraz na stronie", box is not None, str(box))
+        if box:
+            check("edytor: pozycja obrazu",
+                  abs(box[0] - 100) <= 2 and abs(box[1] - 60) <= 2 and
+                  abs(box[2] - 179) <= 2 and abs(box[3] - 99) <= 2, str(box))
+        check("edytor: obraz w liczbie zmian", image_page.can_undo is True)
+
+        image_saved = image_session.save()
+        with pymupdf.open(image_saved.output_path) as saved_image:
+            check("edytor: obraz w zapisanym PDF",
+                  len(saved_image[0].get_images()) >= 1,
+                  str(saved_image[0].get_images()))
+        check("edytor: cofnięcie obrazu", image_session.undo() is True)
+        undone_doc = pymupdf.open(image_session.working)
+        try:
+            check("edytor: obraz zniknął po cofnięciu", dark_box(undone_doc[0]) is None,
+                  str(dark_box(undone_doc[0])))
+        finally:
+            undone_doc.close()
+        image_session.close()
+
+        for rotation in (90, 180, 270):
+            rotated_src = tmp / f"obraz-obrot-{rotation}.pdf"
+            rotated_doc = pymupdf.open()
+            rotated_page = rotated_doc.new_page(width=300, height=200)
+            rotated_page.set_rotation(rotation)
+            rotated_doc.save(rotated_src)
+            rotated_doc.close()
+            with EditorSession(rotated_src) as rotated_session:
+                rotated_image = rotated_session.store_image("logo.png", image_bytes)
+                rotated_session.add_image(1, x=50, y=80, width=80,
+                                          image_id=rotated_image.id)
+                rotated_doc_check = pymupdf.open(rotated_session.working)
+                try:
+                    rotated_box = dark_box(rotated_doc_check[0])
+                finally:
+                    rotated_doc_check.close()
+                check(f"edytor: obraz na stronie obróconej {rotation}",
+                      rotated_box is not None and
+                      abs(rotated_box[0] - 50) <= 2 and
+                      abs(rotated_box[1] - 80) <= 2 and
+                      abs(rotated_box[2] - 129) <= 2 and
+                      abs(rotated_box[3] - 119) <= 2, str(rotated_box))
+
+        image_errors = EditorSession(image_src)
+        for label, action in (
+            ("zły plik obrazu", lambda: image_errors.store_image("zly.png", b"to nie obraz")),
+            ("pusty obraz", lambda: image_errors.store_image("pusty.png", b"")),
+            ("brak obrazu", lambda: image_errors.add_image(
+                1, x=10, y=10, width=50, image_id="nie-ma")),
+            ("zła szerokość obrazu", lambda: image_errors.add_image(
+                1, x=10, y=10, width=1, image_id="nie-ma")),
+        ):
+            try:
+                action()
+                check(f"edytor: {label}", False, "brak wyjątku")
+            except EditorError:
+                check(f"edytor: {label}", True)
+        image_errors.close()
+
         error_session = EditorSession(editor_src)
         for label, action in (
             ("zła strona", lambda: error_session.render_page(5)),

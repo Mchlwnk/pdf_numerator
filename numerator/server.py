@@ -41,6 +41,7 @@ log = logging.getLogger(__name__)
 
 MAX_JSON_BODY = 1 << 20  # 1 MB
 MAX_UPLOAD_BODY = 400 << 20  # 400 MB
+MAX_IMAGE_BODY = 20 << 20  # 20 MB - obrazy w edytorze
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _INVALID_FILENAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -403,6 +404,10 @@ def _make_handler(app: LocalApp):
                     return self._handle_editor_replace()
                 if parsed.path == "/api/editor/add":
                     return self._handle_editor_add()
+                if parsed.path == "/api/editor/image":
+                    return self._handle_editor_image(parse_qs(parsed.query))
+                if parsed.path == "/api/editor/add-image":
+                    return self._handle_editor_add_image()
                 if parsed.path == "/api/editor/undo":
                     return self._handle_editor_undo()
                 if parsed.path == "/api/editor/reset":
@@ -655,6 +660,37 @@ def _make_handler(app: LocalApp):
                 italic=_bool_field(data, "italic"),
             )
             log.info("Edytor: dodano tekst na stronie %s", page_number)
+            return self._json({
+                "ok": True,
+                "page": asdict(session.render_page(page_number)),
+            })
+
+        def _handle_editor_image(self, query: dict[str, list[str]]) -> None:
+            data = self._body(MAX_IMAGE_BODY)
+            if not data:
+                raise ApiError("Nie otrzymałem obrazu.")
+            session = app.editor_session()
+            name = (query.get("name") or ["obraz.png"])[0]
+            image = session.store_image(name, data)
+            log.info("Edytor: przygotowano obraz %s (%sx%s px)",
+                      image.name, image.width, image.height)
+            return self._json({"ok": True, **asdict(image)})
+
+        def _handle_editor_add_image(self) -> None:
+            data = self._json_body()
+            session = app.editor_session()
+            image_id = data.get("image")
+            if not isinstance(image_id, str) or not image_id:
+                raise ApiError("Brak wybranego obrazu.")
+            page_number = _int_field(data, "page", 1)
+            session.add_image(
+                page_number,
+                x=_float_field(data, "x", 0.0),
+                y=_float_field(data, "y", 0.0),
+                width=_float_field(data, "width", 120.0),
+                image_id=image_id,
+            )
+            log.info("Edytor: wstawiono obraz na stronie %s", page_number)
             return self._json({
                 "ok": True,
                 "page": asdict(session.render_page(page_number)),

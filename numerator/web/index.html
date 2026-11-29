@@ -212,7 +212,7 @@
     display: flex; align-items: center; justify-content: space-between;
     gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
   }
-  .editor-tools { display: flex; gap: 6px; }
+  .editor-tools { display: flex; gap: 6px; flex-wrap: wrap; }
   .editor-tools .chip.active {
     border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark);
   }
@@ -243,6 +243,19 @@
     border-radius: 50%; border: 2px solid var(--accent);
     background: rgba(79, 70, 229, .15); pointer-events: none;
   }
+  .editor-ghost {
+    position: absolute; opacity: .55; pointer-events: none;
+    border: 1px dashed var(--accent); border-radius: 2px;
+  }
+  .editor-image-preview {
+    display: flex; align-items: center; gap: 10px; margin-top: 8px;
+    font-size: 12.5px; color: var(--muted); word-break: break-word;
+  }
+  .editor-image-preview img {
+    max-width: 56px; max-height: 46px; border: 1px solid var(--line);
+    border-radius: 6px; background: #fff; flex: none;
+  }
+  #editorPickImageBtn { width: 100%; }
   .editor-loading {
     position: absolute; inset: 0; display: grid; place-items: center;
     background: rgba(236, 238, 244, .75); color: var(--muted); font-size: 12.5px;
@@ -640,6 +653,7 @@
           <div class="editor-tools" role="group" aria-label="Narzędzie edycji">
             <button class="chip active" id="editorSelectTool" aria-pressed="true">Popraw tekst</button>
             <button class="chip" id="editorAddTool" aria-pressed="false">Dodaj tekst</button>
+            <button class="chip" id="editorImageTool" aria-pressed="false">Dodaj obraz</button>
           </div>
           <div class="editor-nav">
             <button class="icon-btn" id="editorPrev" aria-label="Poprzednia strona" disabled>‹</button>
@@ -651,6 +665,7 @@
           <div class="editor-page" id="editorPage">
             <img id="editorImg" alt="Podgląd strony PDF">
             <div class="editor-spans" id="editorSpans"></div>
+            <img id="editorImageGhost" class="editor-ghost hidden" alt="">
             <div class="editor-marker hidden" id="editorMarker"></div>
           </div>
           <div class="editor-loading hidden" id="editorLoading">renderuję…</div>
@@ -702,6 +717,28 @@
           <div class="editor-selected" id="editorAddPoint">Kliknij miejsce na stronie, w którym ma pojawić się tekst.</div>
           <div class="actions">
             <button class="primary" id="editorAddBtn" disabled>Dodaj tekst</button>
+          </div>
+        </div>
+
+        <div id="editorImagePanel" class="hidden">
+          <div class="field">
+            <span class="label">Obraz</span>
+            <button class="secondary" id="editorPickImageBtn">Wybierz obraz...</button>
+            <input type="file" id="editorImageInput" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif,image/tiff" class="hidden">
+            <div class="editor-image-preview hidden" id="editorImagePreview">
+              <img id="editorImageThumb" alt="">
+              <span id="editorImageMeta">Nie wybrano obrazu.</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label class="label" for="editorImageWidth">Szerokość (pt)</label>
+              <input type="number" id="editorImageWidth" min="5" max="2000" step="5" value="120">
+            </div>
+          </div>
+          <div class="editor-selected" id="editorImagePoint">Wybierz obraz, a potem kliknij miejsce na stronie.</div>
+          <div class="actions">
+            <button class="primary" id="editorImageBtn" disabled>Wstaw obraz</button>
           </div>
         </div>
 
@@ -966,7 +1003,8 @@
     remove: { path: null, name: null, pages: null },
     editor: {
       path: null, name: null, pages: null, staged: false,
-      page: null, tool: "select", selected: null, addPoint: null, edits: 0
+      page: null, tool: "select", selected: null, addPoint: null, edits: 0,
+      image: null, imageId: null, imagePoint: null
     },
     lastResult: null
   };
@@ -2760,28 +2798,46 @@
   }
 
   function setEditorTool(tool) {
-    var adding = tool === "add";
-    state.editor.tool = adding ? "add" : "select";
-    el("editorSelectTool").classList.toggle("active", !adding);
-    el("editorAddTool").classList.toggle("active", adding);
-    el("editorSelectTool").setAttribute("aria-pressed", adding ? "false" : "true");
-    el("editorAddTool").setAttribute("aria-pressed", adding ? "true" : "false");
-    el("editorSelectPanel").classList.toggle("hidden", adding);
-    el("editorAddPanel").classList.toggle("hidden", !adding);
-    el("editorSpans").classList.toggle("hidden", adding);
-    el("editorMarker").classList.toggle("hidden", !(adding && state.editor.addPoint));
-    el("editorHint").textContent = adding
+    var normalized = tool === "add" ? "add" : (tool === "image" ? "image" : "select");
+    var addingText = normalized === "add";
+    var addingImage = normalized === "image";
+    state.editor.tool = normalized;
+    el("editorSelectTool").classList.toggle("active", normalized === "select");
+    el("editorAddTool").classList.toggle("active", addingText);
+    el("editorImageTool").classList.toggle("active", addingImage);
+    el("editorSelectTool").setAttribute("aria-pressed", normalized === "select" ? "true" : "false");
+    el("editorAddTool").setAttribute("aria-pressed", addingText ? "true" : "false");
+    el("editorImageTool").setAttribute("aria-pressed", addingImage ? "true" : "false");
+    el("editorSelectPanel").classList.toggle("hidden", normalized !== "select");
+    el("editorAddPanel").classList.toggle("hidden", !addingText);
+    el("editorImagePanel").classList.toggle("hidden", !addingImage);
+    el("editorSpans").classList.toggle("hidden", normalized !== "select");
+    el("editorMarker").classList.toggle("hidden", !(addingText && state.editor.addPoint));
+    el("editorImageGhost").classList.toggle(
+      "hidden", !(addingImage && state.editor.imagePoint && state.editor.image)
+    );
+    el("editorHint").textContent = addingText
       ? "Kliknij miejsce na stronie, aby wstawić tekst."
-      : "Kliknij fragment tekstu, aby go poprawić.";
-    if (adding) {
-      clearEditorSelection();
-    } else {
+      : addingImage
+        ? "Wybierz obraz, a potem kliknij miejsce na stronie."
+        : "Kliknij fragment tekstu, aby go poprawić.";
+
+    if (!addingText) {
       state.editor.addPoint = null;
       el("editorMarker").classList.add("hidden");
       el("editorAddPoint").classList.remove("ready");
       el("editorAddPoint").textContent =
         "Kliknij miejsce na stronie, w którym ma pojawić się tekst.";
     }
+    if (!addingImage) {
+      state.editor.imagePoint = null;
+      el("editorImageGhost").classList.add("hidden");
+      el("editorImagePoint").classList.remove("ready");
+      el("editorImagePoint").textContent =
+        "Wybierz obraz, a potem kliknij miejsce na stronie.";
+    }
+    if (addingImage) updateEditorImageUI();
+    if (normalized !== "select") clearEditorSelection();
     updateEditorControls();
   }
 
@@ -2847,6 +2903,7 @@
     state.editor.page = page;
     state.editor.selected = null;
     state.editor.addPoint = null;
+    state.editor.imagePoint = null;
     el("editorImg").src = "data:image/png;base64," + page.image;
     el("editorPageLabel").textContent = page.page_number + " / " + page.page_count;
     renderEditorSpans(page);
@@ -2855,6 +2912,11 @@
     el("editorAddPoint").classList.remove("ready");
     el("editorAddPoint").textContent =
       "Kliknij miejsce na stronie, w którym ma pojawić się tekst.";
+    el("editorImageGhost").classList.add("hidden");
+    el("editorImagePoint").classList.remove("ready");
+    el("editorImagePoint").textContent = state.editor.image
+      ? "Kliknij miejsce na stronie, w którym ma pojawić się obraz."
+      : "Wybierz obraz, a potem kliknij miejsce na stronie.";
     updateEditorControls();
   }
 
@@ -2868,10 +2930,79 @@
     el("editorReplaceBtn").disabled = busy || !hasPage || !state.editor.selected;
     el("editorAddBtn").disabled = busy || !hasPage || !state.editor.addPoint ||
       !el("editorAddText").value.trim();
+    el("editorImageBtn").disabled = busy || !hasPage || !state.editor.imageId ||
+      !state.editor.imagePoint;
+    el("editorPickImageBtn").disabled = busy || !hasPage;
+    el("editorImageWidth").disabled = busy || !hasPage;
     el("editorPrev").disabled = busy || !hasPage || page.page_number <= 1;
     el("editorNext").disabled = busy || !hasPage || page.page_number >= page.page_count;
     el("editorSelectTool").disabled = busy || !hasPage;
     el("editorAddTool").disabled = busy || !hasPage;
+    el("editorImageTool").disabled = busy || !hasPage;
+  }
+
+  function updateEditorImageUI() {
+    var image = state.editor.image;
+    var preview = el("editorImagePreview");
+    var thumb = el("editorImageThumb");
+    preview.classList.toggle("hidden", !image);
+    if (image) {
+      thumb.src = image.dataUrl;
+      el("editorImageMeta").textContent = image.name + " · " + image.width + " × " +
+        image.height + " px · " + formatBytes(image.size_bytes);
+    } else {
+      thumb.removeAttribute("src");
+      el("editorImageMeta").textContent = "Nie wybrano obrazu.";
+    }
+    updateEditorControls();
+  }
+
+  function updateEditorGhost() {
+    var page = state.editor.page;
+    var image = state.editor.image;
+    var point = state.editor.imagePoint;
+    var ghost = el("editorImageGhost");
+    if (!page || !image || !point) {
+      ghost.classList.add("hidden");
+      return;
+    }
+    var width = clamp(numeric("editorImageWidth", 120), 5, 2000);
+    var height = width * image.height / Math.max(image.width, 1);
+    if (width > page.width) {
+      width = page.width;
+      height = width * image.height / Math.max(image.width, 1);
+    }
+    if (height > page.height) {
+      height = page.height;
+      width = height * image.width / Math.max(image.height, 1);
+    }
+    var left = clamp(point.x, 0, Math.max(page.width - width, 0));
+    var top = clamp(point.y, 0, Math.max(page.height - height, 0));
+    state.editor.imagePoint = { x: left, y: top };
+    ghost.src = image.dataUrl;
+    ghost.style.left = (left / page.width * 100) + "%";
+    ghost.style.top = (top / page.height * 100) + "%";
+    ghost.style.width = (width / page.width * 100) + "%";
+    ghost.style.height = (height / page.height * 100) + "%";
+    ghost.classList.remove("hidden");
+    el("editorImagePoint").classList.add("ready");
+    el("editorImagePoint").textContent = "Obraz " + editorNumber(width) + " × " +
+      editorNumber(height) + " pt · " + Math.round(left) + ", " + Math.round(top) +
+      " pt od lewego górnego rogu.";
+    updateEditorControls();
+  }
+
+  function resetEditorImage() {
+    state.editor.image = null;
+    state.editor.imageId = null;
+    state.editor.imagePoint = null;
+    el("editorImageInput").value = "";
+    el("editorImageWidth").value = "120";
+    el("editorImageGhost").classList.add("hidden");
+    el("editorImagePoint").classList.remove("ready");
+    el("editorImagePoint").textContent =
+      "Wybierz obraz, a potem kliknij miejsce na stronie.";
+    updateEditorImageUI();
   }
 
   function openEditor(info) {
@@ -2893,6 +3024,7 @@
       el("editorStatus").textContent = "Bez zmian — zapis utworzy kopię.";
       setEditorTool("select");
       applyEditorPage(result.page);
+      resetEditorImage();
     }).catch(function (error) {
       showError(error.message);
     }).then(function () {
@@ -3081,6 +3213,87 @@
     });
   }
 
+  function readEditorImage(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || "")); };
+      reader.onerror = function () {
+        reject(new Error("Nie mogę odczytać pliku obrazu."));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function uploadEditorImage(file) {
+    return fetch("/api/editor/image?name=" + encodeURIComponent(file.name), {
+      method: "POST",
+      headers: {
+        "X-Token": TOKEN,
+        "Content-Type": file.type || "application/octet-stream"
+      },
+      body: file
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (payload) {
+        if (!response.ok || !payload.ok) {
+          throw new Error(payload.error || ("Błąd HTTP " + response.status));
+        }
+        return payload;
+      });
+    });
+  }
+
+  function setEditorImageFromFile(file) {
+    if (!file) return;
+    if (!/\.(png|jpe?g|bmp|gif|tiff?|webp)$/i.test(file.name)) {
+      showError("Wybierz obraz PNG, JPEG, BMP, GIF, TIFF lub WebP.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      showError("Obraz jest za duży (limit 20 MB).");
+      return;
+    }
+    clearError();
+    setBusy(true, "Przygotowuję obraz...");
+    Promise.all([readEditorImage(file), uploadEditorImage(file)]).then(function (values) {
+      var dataUrl = values[0];
+      var info = values[1];
+      state.editor.image = {
+        name: info.name || file.name,
+        width: info.width,
+        height: info.height,
+        size_bytes: info.size_bytes || file.size,
+        dataUrl: dataUrl
+      };
+      state.editor.imageId = info.id;
+      state.editor.imagePoint = null;
+      el("editorImageInput").value = "";
+      el("editorImageGhost").classList.add("hidden");
+      el("editorImagePoint").classList.remove("ready");
+      el("editorImagePoint").textContent =
+        "Kliknij miejsce na stronie, w którym ma pojawić się obraz.";
+      updateEditorImageUI();
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+      updateEditorControls();
+    });
+  }
+
+  function editorAddImage() {
+    var page = state.editor.page;
+    var imageId = state.editor.imageId;
+    var point = state.editor.imagePoint;
+    if (!page || !imageId || !point || state.busy) return;
+    editorRequest("/api/editor/add-image", {
+      page: page.page_number,
+      x: point.x,
+      y: point.y,
+      width: clamp(numeric("editorImageWidth", 120), 5, 2000),
+      image: imageId
+    }, "Wstawiam obraz...", "Wstawiono obraz na stronie " + page.page_number + ".");
+  }
+
   el("editorDropzone").addEventListener("click", pickEditorFile);
   el("editorDropzone").addEventListener("keydown", function (event) {
     if (event.key === "Enter" || event.key === " ") {
@@ -3115,6 +3328,20 @@
 
   el("editorSelectTool").addEventListener("click", function () { setEditorTool("select"); });
   el("editorAddTool").addEventListener("click", function () { setEditorTool("add"); });
+  el("editorImageTool").addEventListener("click", function () { setEditorTool("image"); });
+  el("editorPickImageBtn").addEventListener("click", function () {
+    if (!state.busy) el("editorImageInput").click();
+  });
+  el("editorImageInput").addEventListener("change", function () {
+    var file = el("editorImageInput").files && el("editorImageInput").files[0];
+    if (file) setEditorImageFromFile(file);
+    el("editorImageInput").value = "";
+  });
+  el("editorImageWidth").addEventListener("input", function () {
+    if (state.editor.imagePoint) updateEditorGhost();
+    updateEditorControls();
+  });
+  el("editorImageBtn").addEventListener("click", editorAddImage);
   el("editorPrev").addEventListener("click", function () {
     if (state.editor.page) editorGoTo(state.editor.page.page_number - 1);
   });
@@ -3131,7 +3358,7 @@
 
   el("editorPage").addEventListener("click", function (event) {
     if (state.mode !== "editor" || state.busy || !state.editor.page) return;
-    if (state.editor.tool !== "add") {
+    if (state.editor.tool === "select") {
       if (!event.target.closest(".editor-span")) clearEditorSelection();
       return;
     }
@@ -3141,6 +3368,14 @@
     var y = (event.clientY - rect.top) / rect.height * state.editor.page.height;
     x = clamp(x, 0, state.editor.page.width);
     y = clamp(y, 0, state.editor.page.height);
+
+    if (state.editor.tool === "image") {
+      if (!state.editor.imageId) return;
+      state.editor.imagePoint = { x: x, y: y };
+      updateEditorGhost();
+      return;
+    }
+
     state.editor.addPoint = { x: x, y: y };
     var marker = el("editorMarker");
     marker.style.left = (x / state.editor.page.width * 100) + "%";

@@ -5,6 +5,7 @@ from .split import SplitError, SplitOptions, SplitPart, SplitResult, split_pdf
 from .remove import RemoveError, RemoveOptions, RemoveResult, remove_pages
 from .editor import (
     EditorError,
+    EditorImage,
     EditorPage,
     EditorResult,
     EditorSession,
@@ -40,6 +41,7 @@ from .paths import PathError, resolve_output
 __all__ = [
     "AssembleError",
     "EditorError",
+    "EditorImage",
     "EditorPage",
     "EditorResult",
     "EditorSession",

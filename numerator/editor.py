@@ -32,6 +32,12 @@ MAX_FONT_SIZE = 200.0
 MAX_RENDER_WIDTH = 1100
 MAX_RENDER_HEIGHT = 1500
 MAX_ZOOM = 2.0
+MAX_IMAGE_BYTES = 20 << 20  # 20 MB
+MAX_IMAGE_SIDE = 12_000
+MAX_IMAGE_PIXELS = 25_000_000
+MIN_IMAGE_WIDTH = 5.0
+MAX_IMAGE_WIDTH = 2_000.0
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp")
 
 # Czcionki bazowe PDF (bez osadzania) - rodzina + pogrubienie/kursywa.
 _BASE14 = {
@@ -98,6 +104,17 @@ class EditorResult:
         )
 
 
+@dataclass(frozen=True)
+class EditorImage:
+    """Obraz przygotowany do wstawienia (logo, podpis, pieczątka)."""
+
+    id: str
+    name: str
+    width: int
+    height: int
+    size_bytes: int
+
+
 @dataclass
 class EditorSession:
     """Jedna sesja edycji - kopia robocza, stos cofania i zapis wyniku."""
@@ -109,6 +126,8 @@ class EditorSession:
     edits: int = 0
     _undo: list[Path] = field(default_factory=list, init=False)
     _counter: int = field(default=0, init=False)
+    _images: dict[str, tuple[Path, EditorImage]] = field(default_factory=dict, init=False)
+    _image_counter: int = field(default=0, init=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False)
     _closed: bool = field(default=False, init=False)
 
@@ -278,6 +297,112 @@ class EditorSession:
                     break
                 point = pymupdf.Point(left, baseline_y) * page.derotation_matrix
                 _insert_text(page, point, line, size, rgb, font, bold, italic)
+
+        self._mutate(mutate)
+
+    # -- obrazy ---------------------------------------------------------------
+
+    def store_image(self, name: str, data: bytes) -> EditorImage:
+        """Zapisuje obraz w katalogu sesji i zwraca jego metadane."""
+        if not isinstance(data, (bytes, bytearray)) or not data:
+            raise EditorError("Nie otrzymałem obrazu.")
+        data = bytes(data)
+        if len(data) > MAX_IMAGE_BYTES:
+            raise EditorError(
+                f"Obraz jest za duży (limit {MAX_IMAGE_BYTES // (1024 * 1024)} MB)."
+            )
+        with self._lock:
+            self._ensure_open()
+            try:
+                pixmap = pymupdf.Pixmap(data)
+            except Exception as exc:  # noqa: BLE001 - różne błędy dekodowania
+                raise EditorError(
+                    "Nie mogę odczytać tego obrazu. Obsługiwane są PNG, JPEG, "
+                    "BMP, GIF, TIFF i WebP."
+                ) from exc
+            width, height = pixmap.width, pixmap.height
+            if width < 1 or height < 1:
+                raise EditorError("Obraz nie ma poprawnych wymiarów.")
+            if width > MAX_IMAGE_SIDE or height > MAX_IMAGE_SIDE:
+                raise EditorError(
+                    f"Obraz jest zbyt duży (limit {MAX_IMAGE_SIDE} px na bok)."
+                )
+            if width * height > MAX_IMAGE_PIXELS:
+                raise EditorError(
+                    "Obraz ma za dużo pikseli (limit 25 megapikseli)."
+                )
+
+            safe_name = Path(str(name or "obraz.png")).name or "obraz.png"
+            suffix = Path(safe_name).suffix.lower()
+            if suffix not in IMAGE_SUFFIXES:
+                suffix = ".img"
+            self._image_counter += 1
+            image_id = f"img-{self._image_counter:04d}"
+            path = self.directory / f"{image_id}{suffix}"
+            path.write_bytes(data)
+            info = EditorImage(
+                id=image_id,
+                name=safe_name,
+                width=width,
+                height=height,
+                size_bytes=len(data),
+            )
+            self._images[image_id] = (path, info)
+            return info
+
+    def add_image(
+        self,
+        page_number: int,
+        *,
+        x: float,
+        y: float,
+        width: float,
+        image_id: str,
+    ) -> None:
+        """Wstawia obraz; ``x, y`` to lewy górny róg, ``width`` - szerokość w punktach."""
+        start_x = _finite(x, "Położenie X")
+        start_y = _finite(y, "Położenie Y")
+        requested = _finite(width, "Szerokość obrazu")
+        if not MIN_IMAGE_WIDTH <= requested <= MAX_IMAGE_WIDTH:
+            raise EditorError(
+                f"Szerokość obrazu musi mieścić się w zakresie "
+                f"{MIN_IMAGE_WIDTH:g}-{MAX_IMAGE_WIDTH:g} pt."
+            )
+        if not isinstance(image_id, str) or not image_id:
+            raise EditorError("Najpierw wybierz obraz do wstawienia.")
+
+        with self._lock:
+            self._ensure_open()
+            stored = self._images.get(image_id)
+            if stored is None:
+                raise EditorError("Ten obraz nie jest już dostępny - wybierz go ponownie.")
+            path, info = stored
+            data = path.read_bytes()
+
+        def mutate(doc: pymupdf.Document) -> None:
+            page = doc[_page_index(page_number, doc.page_count)]
+            page_width = float(page.rect.width)
+            page_height = float(page.rect.height)
+
+            image_width = min(requested, page_width)
+            image_height = image_width * info.height / max(info.width, 1)
+            if image_height > page_height:
+                image_height = page_height
+                image_width = image_height * info.width / max(info.height, 1)
+
+            left = min(max(start_x, 0.0), max(page_width - image_width, 0.0))
+            top = min(max(start_y, 0.0), max(page_height - image_height, 0.0))
+            first = pymupdf.Point(left, top) * page.derotation_matrix
+            second = pymupdf.Point(left + image_width,
+                                   top + image_height) * page.derotation_matrix
+            target = pymupdf.Rect(first, second).normalize()
+            page.insert_image(
+                target,
+                stream=data,
+                keep_proportion=True,
+                rotate=page.rotation,
+                overlay=True,
+            )
 
         self._mutate(mutate)
 

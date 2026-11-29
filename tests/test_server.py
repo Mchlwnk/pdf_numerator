@@ -583,6 +583,45 @@ def main() -> int:
                   status == 200 and "Faktura nr 123/2026" in reset_texts and
                   reset_page["page"]["can_undo"] is False, body[:200])
 
+            logo_path = tmp / "logo-test.png"
+            logo_pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
+            logo_pixmap.save(logo_path)
+            logo_bytes = logo_path.read_bytes()
+
+            status, _, body = call(
+                base + "/api/editor/image?name=" + urllib.parse.quote("logo test.png"),
+                raw=logo_bytes, content_type="image/png",
+            )
+            stored_image = json.loads(body)
+            check("edytor: obraz przez API", status == 200 and
+                  stored_image.get("width") == 40 and stored_image.get("height") == 20,
+                  body[:200])
+            status, _, body = call(base + "/api/editor/add-image", payload={
+                "page": 1, "x": 80, "y": 60, "width": 60, "image": stored_image["id"],
+            })
+            image_added = json.loads(body)
+            check("edytor: wstawianie obrazu przez API",
+                  status == 200 and image_added["page"]["can_undo"] is True, body[:200])
+
+            status, _, body = call(base + "/api/editor/save", payload={})
+            image_saved = json.loads(body)
+            with pymupdf.open(image_saved["output"]) as image_doc:
+                check("edytor: obraz w zapisanym PDF",
+                      len(image_doc[0].get_images()) >= 1,
+                      str(image_doc[0].get_images()))
+
+            status, _, body = call(base + "/api/editor/image?name=zly.png",
+                                   raw=b"to nie obraz", content_type="image/png")
+            check("edytor: zły obraz odrzucony", status == 400, str(status))
+            status, _, body = call(base + "/api/editor/add-image", payload={
+                "page": 1, "x": 10, "y": 10, "width": 50, "image": "brak",
+            })
+            check("edytor: brak obrazu odrzucony", status == 400, str(status))
+            status, _, body = call(base + "/api/editor/add-image", payload={
+                "page": 1, "x": 10, "y": 10, "width": 1, "image": stored_image["id"],
+            })
+            check("edytor: zła szerokość obrazu odrzucona", status == 400, str(status))
+
             status, _, body = call(base + "/api/editor/page", payload={"page": 99})
             check("edytor: zła strona odrzucona", status == 400, str(status))
             status, _, body = call(base + "/api/editor/add", payload={

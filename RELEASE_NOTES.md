@@ -30,6 +30,8 @@ Oczekiwana suma:
 - **nowy tryb „Edytuj PDF"** — klikasz fragment tekstu na podglądzie i wpisujesz nową
   treść; stary tekst naprawdę znika z warstwy tekstowej, a linie i obrazy w tle zostają,
 - **dodawanie tekstu** — wybierasz miejsce na stronie, rozmiar i kolor napisu,
+- **dodawanie obrazów** — logo, podpis lub pieczątka: PNG, JPEG, BMP, GIF, TIFF, WebP;
+  wybierasz szerokość, widzisz podgląd na stronie i wstawiasz jednym kliknięciem,
 - **cofanie do 30 kroków** i „Odrzuć zmiany" przywracające stan z chwili otwarcia,
 - zapis tworzy `nazwa_edytowany.pdf` — oryginał zawsze zostaje nietknięty,
 - edytor obsługuje też strony obrócone (90/180/270°) i polskie znaki,
@@ -39,7 +41,8 @@ Oczekiwana suma:
   z numeracją `nazwa_numerowany.pdf`,
 - walidacja: nie można usunąć wszystkich stron, zakresy poza dokumentem są odrzucane,
 - podział PDF: bez ZIP-a, nazwy `1-5_nazwa.pdf`, domyślny tryb „po wybranych stronach",
-- łączenie PDF-ów: przeciąganie kolejności, „Wszystkie na końcu", „Sortuj wg nazwy".
+- łączenie PDF-ów: przeciąganie kolejności, „Wszystkie na końcu", „Sortuj wg nazwy",
+- **wersja testowa** — stabilna pozostaje 0.7.0.
 
 ## Najważniejsze funkcje
 
@@ -49,7 +52,7 @@ Oczekiwana suma:
 - maskowanie istniejącej numeracji, kolor, krycie, tło pod numerem,
 - pozycja 3×3, margines, rozmiar czcionki, własny szablon (`{n}`, `{n} / {total}`),
 - tryb folderu (opcjonalnie z podfolderami) z raportem,
-- prosty edytor tekstu: podmiana fragmentów, dodawanie napisów, cofanie zmian,
+- prosty edytor: podmiana fragmentów, dodawanie napisów i obrazów, cofanie zmian,
 - zapis kopii obok oryginału (`nazwa_numerowany.pdf`), oryginał zawsze nietknięty,
 - presety ustawień pamiętane między uruchomieniami,
 - obsługa polskich znaków, stron obróconych (90/180/270°) i przyciętych (CropBox).

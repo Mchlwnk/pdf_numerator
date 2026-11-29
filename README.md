@@ -25,8 +25,9 @@ Kod na licencji MIT, całość (z PyMuPDF) na AGPL-3.0 — szczegóły w [LICENS
   albo według własnych numerów stron (każdy zakres = jeden plik),
 - **usuwanie stron** - usuń wybrane strony (np. `3,5-7`) albo co X-tą stronę; wynik można
   od razu ponumerować,
-- **prosty edytor tekstu** - kliknij fragment na podglądzie i popraw go albo dodaj własny
-  napis; stary tekst naprawdę znika z warstwy tekstowej, a linie i obrazy zostają.
+- **prosty edytor tekstu i obrazów** - kliknij fragment na podglądzie i popraw go, dodaj
+  własny napis albo wstaw logo/podpis/pieczątkę; stary tekst naprawdę znika z warstwy
+  tekstowej, a linie i obrazy zostają.
 - **style cyfr** - arabskie, rzymskie (`i, ii, III`) i litery (`a, b`), także **osobna
   numeracja dodatku** (np. treść 1–20, dodatek i–v),
 - **maskowanie starego numeru** - biały prostokąt w miejscu nowego numeru,
@@ -96,9 +97,12 @@ i w stopce strony.
 - **Edytuj PDF** — klikasz fragment tekstu na podglądzie strony i wpisujesz nową treść.
   Stary fragment jest **naprawdę usuwany** z warstwy tekstowej (redakcja), a linie, tabele
   i obrazy w tle zostają. Drugi tryb („Dodaj tekst”) pozwala wstawić własny napis
-  w wybranym miejscu, z wybranym rozmiarem i kolorem. Każdą zmianę można cofnąć
-  (do 30 kroków) albo odrzucić wszystkie. Zapis tworzy `nazwa_edytowany.pdf` obok
-  oryginału. To celowo prosty edytor — bez przesuwania obiektów i edycji skanów.
+  w wybranym miejscu, z wybranym rozmiarem i kolorem. Trzeci tryb („Dodaj obraz”) wstawia
+  logo, podpis albo pieczątkę: wybierasz plik (PNG, JPEG, BMP, GIF, TIFF, WebP), ustawiasz
+  szerokość i klikasz miejsce na stronie — przed wstawieniem widać półprzezroczysty
+  podgląd. Każdą zmianę można cofnąć (do 30 kroków) albo odrzucić wszystkie. Zapis tworzy
+  `nazwa_edytowany.pdf` obok oryginału. To celowo prosty edytor — bez przesuwania obiektów
+  i edycji skanów.
 
 W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
 kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,
@@ -145,7 +149,7 @@ numerator/
   assemble.py  # wstawianie i zastępowanie stron (składanie dokumentu)
   split.py     # dzielenie dokumentu na kilka plików
   remove.py    # usuwanie stron
-  editor.py    # prosty edytor tekstu: redakcja fragmentów, dodawanie napisów, cofanie
+  editor.py    # prosty edytor: redakcja fragmentów, napisy, obrazy, cofanie
   options.py   # NumberOptions, zakresy stron, style cyfr, walidacja i szablony
   paths.py     # nazwy plików wynikowych, ochrona oryginału
   batch.py     # numerowanie całego folderu + raport
@@ -193,8 +197,9 @@ python tests\test_instance.py
 - PDF zabezpieczony hasłem — program zgłasza błąd i prosi o usunięcie zabezpieczenia.
 - Dokumenty PDF/A i tagowane: dodana warstwa tekstowa może naruszyć zgodność z PDF/A.
 - **Edytor** nie prowadzi OCR: w skanach bez warstwy tekstowej nie ma czego poprawiać
-  (można tylko dodać nowy napis). Podmiana dotyczy całego klikniętego fragmentu; tekst
-  nie „przepływa” do kolejnych linii. Gdy oryginalna czcionka nie jest dostępna, edytor
+  (można tylko dodać nowy napis lub obraz). Podmiana dotyczy całego klikniętego fragmentu;
+  tekst nie „przepływa” do kolejnych linii. Obrazy są wstawiane jako nakładka — bez
+  przycinania i zmiany przezroczystości. Gdy oryginalna czcionka nie jest dostępna, edytor
   używa podobnej czcionki bazowej (Helvetica/Times/Courier) albo DejaVu Sans.
 - Maskowanie zakrywa **obraz** starego numeru; tekst pozostaje w treści PDF (jest tylko
   niewidoczny), więc wyszukiwanie może go jeszcze znaleźć.
