@@ -75,6 +75,10 @@ def main() -> int:
             status, _, body = call(base + "/")
             check("GET / dziala", status == 200, str(status))
             check("token wstrzykniety", b"{{TOKEN}}" not in body and TOKEN.encode() in body)
+            check("panel boczny w HTML", b'class="sidebar"' in body)
+            check("zakladka obrotu w HTML", b'id="modeRotate"' in body)
+            check("panel obrotu w HTML", b'id="rotateRunBtn"' in body)
+            check("zasoby edytora w HTML", b'id="editorImageTool"' in body)
             status, _, body = call(base + "/api/health")
             health = json.loads(body)
             check("health ok", status == 200 and health["ok"] is True, body[:120])
@@ -480,7 +484,58 @@ def main() -> int:
             check("remove: wynik z sesji do pobrania",
                   status == 200 and body[:5] == b"%PDF-", str(status))
 
-            print("[11] edytor PDF przez API")
+            print("[11] obracanie stron przez API")
+            rotate_src = make_pdf(tmp / "rotate-api.pdf", pages=4)
+            status, _, body = call(base + "/api/rotate", payload={
+                "path": str(rotate_src), "spec": {"angle": 90, "mode": "all"},
+            })
+            rotated = json.loads(body)
+            check("rotate: status", status == 200 and rotated.get("ok") is True, body[:200])
+            check("rotate: wszystkie strony", rotated.get("rotated_count") == 4,
+                  str(rotated.get("rotated_count")))
+            check("rotate: kąt", rotated.get("angle") == 90, str(rotated.get("angle")))
+            check("rotate: nazwa", rotated.get("output_name") == "rotate-api_obrocony.pdf",
+                  str(rotated.get("output_name")))
+            with pymupdf.open(rotated["output"]) as rotate_doc:
+                rotations = [page.rotation for page in rotate_doc]
+            check("rotate: kąty w pliku", rotations == [90, 90, 90, 90], str(rotations))
+
+            status, _, body = call(base + "/api/rotate", payload={
+                "path": str(rotate_src),
+                "spec": {"angle": 180, "mode": "selected", "pages": "2,4"},
+            })
+            rotated_selected = json.loads(body)
+            with pymupdf.open(rotated_selected["output"]) as rotate_doc:
+                rotations = [page.rotation for page in rotate_doc]
+            check("rotate: wybrane strony", rotations == [0, 180, 0, 180], str(rotations))
+            check("rotate: druga nazwa",
+                  rotated_selected.get("output_name") == "rotate-api_obrocony_2.pdf",
+                  str(rotated_selected.get("output_name")))
+
+            status, _, body = call(base + "/api/rotate", payload={
+                "path": str(rotate_src), "spec": {"angle": 45, "mode": "all"},
+            })
+            check("rotate: zły kąt odrzucony", status == 400, str(status))
+            status, _, body = call(base + "/api/rotate", payload={
+                "path": str(rotate_src), "spec": {"angle": 90, "mode": "selected", "pages": ""},
+            })
+            check("rotate: brak stron odrzucony", status == 400, str(status))
+            status, _, body = call(base + "/api/rotate", payload={
+                "path": str(rotate_src), "spec": {"angle": 90, "mode": "selected", "pages": "9"},
+            })
+            check("rotate: zakres poza dokumentem odrzucony", status == 400, str(status))
+
+            status, _, body = call(base + "/api/rotate", payload={
+                "path": staged_insert["path"], "spec": {"angle": 270, "mode": "all"},
+            })
+            staged_rotated = json.loads(body)
+            check("rotate: plik z sesji", staged_rotated.get("staged") is True, body[:200])
+            status, _, body = call(base + "/api/download",
+                                   payload={"path": staged_rotated["output"]})
+            check("rotate: wynik z sesji do pobrania",
+                  status == 200 and body[:5] == b"%PDF-", str(status))
+
+            print("[12] edytor PDF przez API")
             editor_src = tmp / "edycja.pdf"
             editor_doc = pymupdf.open()
             editor_first = editor_doc.new_page(width=420, height=300)
@@ -669,7 +724,7 @@ def main() -> int:
             status, _, body = call(base + "/api/editor/page", payload={"page": 1})
             check("edytor: brak sesji po zamknięciu", status == 400, str(status))
 
-            print("[12] probka napisu")
+            print("[13] probka napisu")
             status, headers, body = call(base + "/api/label-sample", payload={
                 "path": str(style_src),
                 "options": {"style": "roman", "template": "Strona {n} z {total}"},
@@ -685,13 +740,13 @@ def main() -> int:
             })
             check("probka dla pominiętej strony to blad", status == 400, str(status))
 
-            print("[13] wybor pliku bez Tk i 404")
+            print("[14] wybor pliku bez Tk i 404")
             status, _, body = call(base + "/api/pick", payload={})
             check("pick bez Tk -> 501", status == 501, str(status))
             status, _, body = call(base + "/api/nieznany", payload={})
             check("nieznany endpoint", status == 404, str(status))
 
-            print("[14] zamkniecie")
+            print("[15] zamkniecie")
             status, _, body = call(base + "/api/quit", payload={})
             check("quit ok", status == 200 and json.loads(body)["ok"] is True)
         finally:

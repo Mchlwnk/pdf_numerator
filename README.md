@@ -4,9 +4,9 @@
 [![Licencja](https://img.shields.io/badge/licencja-MIT%20%2B%20AGPL--3.0-blue)](LICENSING.md)
 [![Platforma](https://img.shields.io/badge/platforma-Windows%2010%2F11-lightgrey)](https://github.com/Mchlwnk/pdf_numerator/releases)
 
-Program do automatycznego numerowania stron w plikach PDF. Działa w całości lokalnie:
-uruchamia mały serwer na `127.0.0.1` i otwiera interfejs w przeglądarce. Żaden plik nie
-opuszcza komputera.
+Program do numerowania, składania, dzielenia, obracania i prostej edycji plików PDF.
+Działa w całości lokalnie: uruchamia mały serwer na `127.0.0.1` i otwiera interfejs
+w przeglądarce. Żaden plik nie opuszcza komputera.
 
 Kod na licencji MIT, całość (z PyMuPDF) na AGPL-3.0 — szczegóły w [LICENSING.md](LICENSING.md).
 
@@ -25,6 +25,8 @@ Kod na licencji MIT, całość (z PyMuPDF) na AGPL-3.0 — szczegóły w [LICENS
   albo według własnych numerów stron (każdy zakres = jeden plik),
 - **usuwanie stron** - usuń wybrane strony (np. `3,5-7`) albo co X-tą stronę; wynik można
   od razu ponumerować,
+- **obracanie stron** - obróć cały dokument albo wybrane strony o 90° w prawo, 180°
+  lub 90° w lewo,
 - **prosty edytor tekstu i obrazów** - kliknij fragment na podglądzie i popraw go, dodaj
   własny napis albo wstaw logo/podpis/pieczątkę; stary tekst naprawdę znika z warstwy
   tekstowej, a linie i obrazy zostają.
@@ -64,7 +66,7 @@ python launcher.py "raport.pdf" --quiet   # bez okien, tylko kod wyjścia
 
 ## Interfejs
 
-Tryby pracy (przełącznik u góry):
+Tryby pracy (panel narzędzi po lewej stronie):
 
 - **Jeden plik** — wybór z dysku lub przeciągnięcie. Wynik zapisywany jest obok oryginału,
   a plik przeciągnięty (bez znanej ścieżki) trafia do folderu **Pobrane**.
@@ -94,6 +96,10 @@ i w stopce strony.
   2, 4, 6…). Checkbox „numeruj strony po usunięciu” pozwala od razu ponumerować wynik;
   bez numeracji powstaje `nazwa_bez-stron.pdf`, z numeracją `nazwa_numerowany.pdf`.
   Program nie pozwoli usunąć wszystkich stron.
+- **Obróć strony** — wybierasz kąt (90° w prawo, 180°, 90° w lewo) oraz zakres:
+  wszystkie strony albo wybrane (`1, 3-5`). Obrót dodaje się do obecnego, więc
+  strona już obrócona o 90° i obrócona ponownie o 90° wróci do pionu. Wynik:
+  `nazwa_obrocony.pdf`.
 - **Edytuj PDF** — klikasz fragment tekstu na podglądzie strony i wpisujesz nową treść.
   Stary fragment jest **naprawdę usuwany** z warstwy tekstowej (redakcja), a linie, tabele
   i obrazy w tle zostają. Drugi tryb („Dodaj tekst”) pozwala wstawić własny napis
@@ -149,6 +155,7 @@ numerator/
   assemble.py  # wstawianie i zastępowanie stron (składanie dokumentu)
   split.py     # dzielenie dokumentu na kilka plików
   remove.py    # usuwanie stron
+  rotate.py    # obracanie stron (wszystkich lub wybranych)
   editor.py    # prosty edytor: redakcja fragmentów, napisy, obrazy, cofanie
   options.py   # NumberOptions, zakresy stron, style cyfr, walidacja i szablony
   paths.py     # nazwy plików wynikowych, ochrona oryginału

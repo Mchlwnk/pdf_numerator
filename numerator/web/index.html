@@ -29,42 +29,67 @@
     color: var(--ink);
     font: 15px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
-    display: flex;
-    flex-direction: column;
     min-height: 100vh;
   }
-  .topbar {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 16px; padding: 14px 24px;
-    border-bottom: 1px solid var(--line);
-    background: rgba(255, 255, 255, .8);
+  .app { display: flex; align-items: stretch; min-height: 100vh; }
+  .sidebar {
+    flex: 0 0 250px; width: 250px; position: sticky; top: 0; height: 100vh;
+    display: flex; flex-direction: column; gap: 18px; padding: 20px 14px 18px;
+    background: #fff; border-right: 1px solid var(--line); overflow-y: auto;
   }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; }
+  .sidebar-brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 2px 8px 15px; border-bottom: 1px solid var(--line);
+  }
   .logo {
-    display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
-    background: var(--accent); color: #fff; font-size: 15px;
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+    background: var(--accent); color: #fff; font-size: 17px; flex: none;
   }
+  .brand-text { min-width: 0; }
+  .brand-name { font-weight: 700; letter-spacing: -.01em; font-size: 15px; }
   .badge {
-    font-weight: 500; font-size: 11px; color: var(--muted);
-    border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px;
+    display: inline-block; margin-top: 2px;
+    font-weight: 500; font-size: 10.5px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px;
   }
-  main { width: 100%; max-width: 1000px; margin: 0 auto; padding: 30px 20px 60px; flex: 1; }
-  h1 { font-size: 26px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 8px; }
-  .lead { color: var(--muted); margin: 0 0 18px; }
+  .sidebar-tools { flex: 1; }
+  .sidebar-label {
+    padding: 0 9px 8px; color: var(--muted); font-size: 10.5px;
+    font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  }
+  .tool-nav { display: flex; flex-direction: column; gap: 3px; }
+  .mode {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    border: 0; background: transparent; color: var(--ink); cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 600; text-align: left;
+    padding: 7px 9px; border-radius: 9px;
+  }
+  .mode:hover { background: #f3f4f9; color: var(--ink); }
+  .mode.active {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 8px 16px -12px rgba(79, 70, 229, .9);
+  }
+  .tool-ico {
+    flex: none; width: 27px; height: 27px; display: grid; place-items: center;
+    border-radius: 8px; background: var(--accent-soft); color: var(--accent);
+    font-size: 13px; font-weight: 700;
+  }
+  .mode.active .tool-ico { background: rgba(255, 255, 255, .18); color: #fff; }
+  .sidebar-foot { border-top: 1px solid var(--line); padding: 12px 6px 0; }
+  .sidebar-quit { width: 100%; padding: 9px 12px; font-size: 13px; }
+  .sidebar-foot p {
+    margin: 9px 2px 0; color: var(--muted); font-size: 11px; line-height: 1.45;
+  }
+  main {
+    flex: 1; min-width: 0; width: 100%; max-width: 1800px;
+    margin: 0 auto; padding: 28px 36px 64px;
+  }
+  h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 20px; max-width: 900px; font-size: 14px; }
   .card {
     background: var(--card); border: 1px solid var(--line);
     border-radius: var(--radius); box-shadow: var(--shadow);
   }
-  .modes {
-    display: inline-flex; padding: 3px; gap: 2px; margin-bottom: 18px;
-    background: #e9ebf2; border-radius: 11px;
-  }
-  .mode {
-    font: inherit; font-size: 13.5px; font-weight: 600; border: 0; cursor: pointer;
-    padding: 7px 16px; border-radius: 9px; background: transparent; color: var(--muted);
-  }
-  .mode:hover { color: var(--ink); }
-  .mode.active { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
   .dropzone {
     position: relative; display: grid; place-items: center; gap: 6px;
     padding: 26px 24px; text-align: center; cursor: pointer;
@@ -99,8 +124,8 @@
   .folder-path { margin-top: 12px; font-size: 12.5px; color: var(--muted); word-break: break-all; }
   .folder-path strong { color: var(--ink); }
   .workspace {
-    display: grid; grid-template-columns: minmax(0, 1fr) 310px;
-    gap: 20px; align-items: start; margin-top: 20px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px; align-items: start; margin-top: 22px;
   }
   .workspace.single { grid-template-columns: 1fr; }
   .options { padding: 20px 22px 22px; }
@@ -204,8 +229,8 @@
   .filelist li.error .out { color: var(--err); }
 
   .editor-workspace {
-    display: grid; grid-template-columns: minmax(0, 1fr) 330px;
-    gap: 20px; align-items: start; margin-top: 20px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 24px; align-items: start; margin-top: 22px;
   }
   .editor-canvas { padding: 14px 14px 18px; }
   .editor-toolbar {
@@ -295,7 +320,7 @@
     background: #eceef4; border-radius: 10px; padding: 10px; overflow: hidden;
   }
   .preview-frame img {
-    max-width: 100%; max-height: 420px; display: block;
+    max-width: 100%; max-height: 480px; display: block;
     background: #fff; box-shadow: 0 2px 10px rgba(16, 24, 40, .16); border-radius: 2px;
   }
   .preview-empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 20px 6px; }
@@ -389,6 +414,25 @@
   }
   .hidden { display: none !important; }
   @media (max-width: 900px) {
+    .app { flex-direction: column; }
+    .sidebar {
+      position: relative; flex: none; width: 100%; height: auto;
+      padding: 12px 16px; gap: 10px;
+      border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    .sidebar-brand { border-bottom: 0; padding: 0 110px 8px 0; }
+    .sidebar-tools { flex: none; }
+    .sidebar-label { display: none; }
+    .tool-nav { flex-direction: row; flex-wrap: wrap; gap: 5px; padding-bottom: 3px; }
+    .mode { width: auto; flex: 0 0 auto; padding: 5px 9px; }
+    .tool-ico { width: 23px; height: 23px; }
+    .sidebar-foot { position: absolute; top: 12px; right: 14px; border: 0; padding: 0; }
+    .sidebar-foot p { display: none; }
+    .sidebar-quit { width: auto; padding: 6px 12px; }
+    main { padding: 18px 16px 44px; }
+    h1 { font-size: 22px; }
+  }
+  @media (max-width: 900px) {
     .workspace { grid-template-columns: 1fr; }
     .editor-workspace { grid-template-columns: 1fr; }
     .preview { position: static; order: -1; }
@@ -398,23 +442,52 @@
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="brand"><span class="logo">▤</span> PDF Numerator <span class="badge">v{{VERSION}}</span></div>
-  <button class="ghost" id="quitBtn" title="Zamknij program i serwer lokalny">Zamknij</button>
-</header>
+<div class="app">
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <span class="logo">▤</span>
+    <div class="brand-text">
+      <div class="brand-name">PDF Numerator</div>
+      <span class="badge">v{{VERSION}}</span>
+    </div>
+  </div>
+
+  <div class="sidebar-tools">
+    <div class="sidebar-label">Narzędzia</div>
+    <nav class="tool-nav" role="tablist" aria-label="Narzędzia">
+      <button class="mode active" id="modeFile" role="tab" aria-selected="true">
+        <span class="tool-ico">№</span><span>Numeruj strony</span>
+      </button>
+      <button class="mode" id="modeFolder" role="tab" aria-selected="false">
+        <span class="tool-ico">▤</span><span>Cały folder</span>
+      </button>
+      <button class="mode" id="modeSplice" role="tab" aria-selected="false">
+        <span class="tool-ico">⊕</span><span>Wstaw / zastąp</span>
+      </button>
+      <button class="mode" id="modeSplit" role="tab" aria-selected="false">
+        <span class="tool-ico">✂</span><span>Podziel PDF</span>
+      </button>
+      <button class="mode" id="modeRemove" role="tab" aria-selected="false">
+        <span class="tool-ico">⊖</span><span>Usuń strony</span>
+      </button>
+      <button class="mode" id="modeRotate" role="tab" aria-selected="false">
+        <span class="tool-ico">⟳</span><span>Obróć strony</span>
+      </button>
+      <button class="mode" id="modeEditor" role="tab" aria-selected="false">
+        <span class="tool-ico">✎</span><span>Edytuj PDF</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="sidebar-foot">
+    <button class="secondary sidebar-quit" id="quitBtn" title="Zamknij program i serwer lokalny">Zamknij program</button>
+    <p>Wszystko dzieje się lokalnie — pliki nie są nigdzie wysyłane.</p>
+  </div>
+</aside>
 
 <main>
   <h1 id="pageTitle">Ponumeruj strony PDF</h1>
   <p class="lead" id="pageLead">Program zapisuje kopię z numerami obok oryginału. Oryginały zostają nietknięte.</p>
-
-  <div class="modes" role="tablist" aria-label="Tryb pracy">
-    <button class="mode active" id="modeFile" role="tab" aria-selected="true">Jeden plik</button>
-    <button class="mode" id="modeFolder" role="tab" aria-selected="false">Cały folder</button>
-    <button class="mode" id="modeSplice" role="tab" aria-selected="false">Wstaw / zastąp strony</button>
-    <button class="mode" id="modeSplit" role="tab" aria-selected="false">Podziel PDF</button>
-    <button class="mode" id="modeRemove" role="tab" aria-selected="false">Usuń strony</button>
-    <button class="mode" id="modeEditor" role="tab" aria-selected="false">Edytuj PDF</button>
-  </div>
 
   <!-- tryb: jeden plik -->
   <div id="fileBlock">
@@ -626,6 +699,65 @@
 
       <div class="actions" id="removeActions">
         <button class="primary" id="removeRunBtn" disabled>Usuń strony</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- tryb: obróć strony -->
+  <div id="rotateBlock" class="hidden">
+    <section class="card composer">
+      <h2>Obróć strony PDF</h2>
+
+      <div class="field">
+        <span class="label">Dokument</span>
+        <div class="dropzone compact" id="rotateDropzone" tabindex="0" role="button"
+             aria-label="Wybierz lub przeciągnij PDF do obrócenia">
+          <div class="dz-title" id="rotateDropTitle">Przeciągnij PDF tutaj</div>
+          <div class="dz-sub" id="rotateDropSub">albo kliknij, aby wybrać z dysku</div>
+        </div>
+        <input type="file" id="rotateFileInput" accept="application/pdf,.pdf" class="hidden">
+      </div>
+
+      <div class="field">
+        <span class="label">Obrót</span>
+        <div class="radio-stack">
+          <label class="checkline"><input type="radio" name="rotateAngle" value="90" checked>
+            <span>90° w prawo</span></label>
+          <label class="checkline"><input type="radio" name="rotateAngle" value="180">
+            <span>180° (do góry nogami)</span></label>
+          <label class="checkline"><input type="radio" name="rotateAngle" value="270">
+            <span>90° w lewo (270°)</span></label>
+        </div>
+        <div class="hint">Obrót dodaje się do obecnego — strona obrócona już o 90° i obrócona ponownie o 90° wróci do pionu.</div>
+      </div>
+
+      <div class="field">
+        <span class="label">Które strony</span>
+        <div class="radio-stack">
+          <label class="checkline"><input type="radio" name="rotateMode" value="all" checked>
+            <span>wszystkie strony</span></label>
+          <label class="checkline"><input type="radio" name="rotateMode" value="selected">
+            <span>wybrane strony</span></label>
+        </div>
+      </div>
+
+      <div class="row hidden" id="rotatePagesFields">
+        <div class="field">
+          <label class="label" for="rotatePages">Strony do obrócenia</label>
+          <input type="text" id="rotatePages" placeholder="np. 1, 3-5" spellcheck="false">
+          <div class="hint">Zapis jak w drukarce: <code>3</code>, <code>5-7</code>, <code>10-</code>.</div>
+        </div>
+      </div>
+
+      <div class="composer-summary" id="rotateSummary">Wybierz dokument do obrócenia.</div>
+
+      <div class="progress hidden" id="rotateProgress">
+        <div class="bar"></div>
+        <span id="rotateProgressText">Obracam strony...</span>
+      </div>
+
+      <div class="actions" id="rotateActions">
+        <button class="primary" id="rotateRunBtn" disabled>Obróć strony</button>
       </div>
     </section>
   </div>
@@ -964,8 +1096,7 @@
     </div>
   </section>
 </main>
-
-<footer>Wszystko dzieje się lokalnie na Twoim komputerze — pliki nie są nigdzie wysyłane. · v{{VERSION}}</footer>
+</div>
 
 <script>
 (function () {
@@ -997,10 +1128,12 @@
     spliceReady: false,
     splitReady: false,
     removeReady: false,
+    rotateReady: false,
     dragIndex: null,
     splice: { main: null, inserts: [], mode: "insert" },
     split: { path: null, name: null, pages: null },
     remove: { path: null, name: null, pages: null },
+    rotate: { path: null, name: null, pages: null },
     editor: {
       path: null, name: null, pages: null, staged: false,
       page: null, tool: "select", selected: null, addPoint: null, edits: 0,
@@ -1022,6 +1155,7 @@
   var spliceRunBtn = el("spliceRunBtn");
   var splitRunBtn = el("splitRunBtn");
   var removeRunBtn = el("removeRunBtn");
+  var rotateRunBtn = el("rotateRunBtn");
   var previewImg = el("previewImg");
   var previewLoading = el("previewLoading");
   var previewEmpty = el("previewEmpty");
@@ -1184,7 +1318,10 @@
       removeMode: removeModeValue(),
       removePages: el("removePages").value,
       removeEvery: el("removeEvery").value,
-      removeNumber: el("removeNumber").checked
+      removeNumber: el("removeNumber").checked,
+      rotateAngle: rotateAngleValue(),
+      rotateMode: rotateModeValue(),
+      rotatePages: el("rotatePages").value
     };
   }
 
@@ -1242,9 +1379,16 @@
     setValue("removePages", data.removePages);
     setValue("removeEvery", data.removeEvery);
     setValue("removeNumber", data.removeNumber);
+    setValue("rotatePages", data.rotatePages);
     var removeRadio = data.removeMode &&
       document.querySelector('input[name="removeMode"][value="' + data.removeMode + '"]');
     if (removeRadio) removeRadio.checked = true;
+    var rotateModeRadio = data.rotateMode &&
+      document.querySelector('input[name="rotateMode"][value="' + data.rotateMode + '"]');
+    if (rotateModeRadio) rotateModeRadio.checked = true;
+    var rotateAngleRadio = data.rotateAngle &&
+      document.querySelector('input[name="rotateAngle"][value="' + data.rotateAngle + '"]');
+    if (rotateAngleRadio) rotateAngleRadio.checked = true;
     var splitRadio = data.splitMode &&
       document.querySelector('input[name="splitMode"][value="' + data.splitMode + '"]');
     if (splitRadio) splitRadio.checked = true;
@@ -1280,9 +1424,13 @@
     el("removeEvery").value = "2";
     el("removeNumber").checked = false;
     document.querySelector('input[name="removeMode"][value="selected"]').checked = true;
+    el("rotatePages").value = "";
+    document.querySelector('input[name="rotateAngle"][value="90"]').checked = true;
+    document.querySelector('input[name="rotateMode"][value="all"]').checked = true;
     updateOpacityLabel();
     applySplitMode();
     applyRemoveMode();
+    applyRotateMode();
     updatePreviewExample();
     schedulePreview(0);
     scheduleSave();
@@ -1296,36 +1444,45 @@
     el("modeSplice").classList.toggle("active", mode === "splice");
     el("modeSplit").classList.toggle("active", mode === "split");
     el("modeRemove").classList.toggle("active", mode === "remove");
+    el("modeRotate").classList.toggle("active", mode === "rotate");
     el("modeEditor").classList.toggle("active", mode === "editor");
     el("modeFile").setAttribute("aria-selected", mode === "file" ? "true" : "false");
     el("modeFolder").setAttribute("aria-selected", mode === "folder" ? "true" : "false");
     el("modeSplice").setAttribute("aria-selected", mode === "splice" ? "true" : "false");
     el("modeSplit").setAttribute("aria-selected", mode === "split" ? "true" : "false");
     el("modeRemove").setAttribute("aria-selected", mode === "remove" ? "true" : "false");
+    el("modeRotate").setAttribute("aria-selected", mode === "rotate" ? "true" : "false");
     el("modeEditor").setAttribute("aria-selected", mode === "editor" ? "true" : "false");
     el("fileBlock").classList.toggle("hidden", mode !== "file");
     el("folderBlock").classList.toggle("hidden", mode !== "folder");
     el("spliceBlock").classList.toggle("hidden", mode !== "splice");
     el("splitBlock").classList.toggle("hidden", mode !== "split");
     el("removeBlock").classList.toggle("hidden", mode !== "remove");
+    el("rotateBlock").classList.toggle("hidden", mode !== "rotate");
     el("editorBlock").classList.toggle("hidden", mode !== "editor");
     el("previewCard").classList.toggle("hidden", mode !== "file");
     el("folderPanel").classList.toggle("hidden", mode !== "folder");
     el("optionsActions").classList.toggle(
       "hidden", mode === "splice" || mode === "split" || mode === "remove" ||
-      mode === "editor"
+      mode === "rotate" || mode === "editor"
     );
     el("spliceActions").classList.toggle("hidden", mode !== "splice");
     el("splitActions").classList.toggle("hidden", mode !== "split");
     el("removeActions").classList.toggle("hidden", mode !== "remove");
+    el("rotateActions").classList.toggle("hidden", mode !== "rotate");
     workspace.classList.toggle("single", mode === "splice" || mode === "split" ||
-                                           mode === "remove" || mode === "editor");
+                                           mode === "remove" || mode === "rotate" ||
+                                           mode === "editor");
     el("againBtn").classList.toggle("hidden", mode !== "file");
 
     if (mode === "editor") {
       el("pageTitle").textContent = "Edytuj tekst w PDF";
-      el("pageLead").textContent = "Popraw fragmenty tekstu albo dodaj własny napis. " +
+      el("pageLead").textContent = "Popraw fragmenty tekstu, dodaj napis albo wstaw obraz. " +
         "Oryginał zostaje nietknięty, a zapis tworzy kopię.";
+    } else if (mode === "rotate") {
+      el("pageTitle").textContent = "Obróć strony PDF";
+      el("pageLead").textContent = "Obróć cały dokument albo wybrane strony o 90°, 180° " +
+        "lub 270°. Oryginał zostaje nietknięty, a zapis tworzy kopię.";
     } else {
       el("pageTitle").textContent = "Ponumeruj strony PDF";
       el("pageLead").textContent = "Program zapisuje kopię z numerami obok oryginału. " +
@@ -1336,6 +1493,7 @@
       : mode === "folder" ? !!state.folder
       : mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
       : mode === "split" ? !!state.split.path
+      : mode === "rotate" ? !!state.rotate.path
       : mode === "editor" ? !!state.editor.page
       : !!state.remove.path;
     var showWorkspace = mode === "file" ? !!state.path
@@ -1350,6 +1508,7 @@
     spliceRunBtn.disabled = state.busy || !state.spliceReady;
     splitRunBtn.disabled = state.busy || !state.splitReady;
     removeRunBtn.disabled = state.busy || !state.removeReady;
+    rotateRunBtn.disabled = state.busy || !state.rotateReady;
     el("resultCard").classList.add("hidden");
     clearError();
     updateRunLabel();
@@ -1378,6 +1537,12 @@
       var removeLabel = el("removeNumber").checked ? "Usuń i ponumeruj" : "Usuń strony";
       runBtn.textContent = removeLabel;
       removeRunBtn.textContent = removeLabel;
+    } else if (state.mode === "rotate") {
+      var rotateLabel = "Obróć strony";
+      var angle = rotateAngleValue();
+      if (state.rotate.path) rotateLabel = "Obróć o " + angle + "°";
+      runBtn.textContent = rotateLabel;
+      rotateRunBtn.textContent = rotateLabel;
     } else {
       runBtn.textContent = "Ponumeruj strony";
     }
@@ -1509,6 +1674,10 @@
       }
       if (state.mode === "remove") {
         setRemoveFromFile(file);
+        return;
+      }
+      if (state.mode === "rotate") {
+        setRotateFromFile(file);
         return;
       }
       if (state.mode === "editor") {
@@ -1671,6 +1840,10 @@
   el("modeRemove").addEventListener("click", function () {
     setMode("remove");
     applyRemoveMode();
+  });
+  el("modeRotate").addEventListener("click", function () {
+    setMode("rotate");
+    applyRotateMode();
   });
   el("modeEditor").addEventListener("click", function () {
     setMode("editor");
@@ -2790,6 +2963,197 @@
     scheduleSave();
   });
 
+  // --- obróć strony ---------------------------------------------------------
+  function rotateAngleValue() {
+    var checked = document.querySelector('input[name="rotateAngle"]:checked');
+    return checked ? Number(checked.value) : 90;
+  }
+
+  function rotateModeValue() {
+    var checked = document.querySelector('input[name="rotateMode"]:checked');
+    return checked ? checked.value : "all";
+  }
+
+  function setRotateFile(info) {
+    state.rotate = {
+      path: info.path,
+      name: info.name,
+      pages: info.page_count
+    };
+    el("rotateDropTitle").textContent = info.name;
+    el("rotateDropSub").textContent = info.page_count + " " + pageWord(info.page_count) +
+      (info.staged ? " · kopia tymczasowa" : "") + " — kliknij, aby zmienić";
+    updateRotateSummary();
+  }
+
+  function setRotateFromFile(file) {
+    if (!/\.pdf$/i.test(file.name)) {
+      showError("To nie jest plik PDF.");
+      return;
+    }
+    clearError();
+    setBusy(true, "Przygotowuję dokument...");
+    stageForSplice(file)
+      .then(function (info) { setRotateFile(info); })
+      .catch(function (error) { showError(error.message); })
+      .then(function () { setBusy(false); });
+  }
+
+  function pickRotateFile() {
+    if (state.busy) return;
+    if (!canPick) { el("rotateFileInput").click(); return; }
+    clearError();
+    setBusy(true, "Czekam na wybór pliku...");
+    api("/api/pick", {}).then(function (result) {
+      if (result.cancelled) return;
+      setRotateFile(result);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+    });
+  }
+
+  function updateRotateSummary() {
+    var file = state.rotate;
+    var box = el("rotateSummary");
+    box.classList.remove("ready", "invalid");
+    var ready = false;
+    var text;
+    var angle = rotateAngleValue();
+
+    if (!file || !file.path) {
+      text = "Wybierz dokument do obrócenia.";
+    } else if (rotateModeValue() === "all") {
+      text = "Obróconych stron: wszystkie " + file.pages + " (o " + angle + "°).";
+      ready = true;
+    } else {
+      var parsed = parseRemovePages(el("rotatePages").value, file.pages);
+      if (parsed.error) {
+        text = parsed.error;
+        box.classList.add("invalid");
+      } else if (!parsed.pages.length) {
+        text = "Wpisz strony do obrócenia, np. 1, 3-5.";
+        box.classList.add("invalid");
+      } else {
+        text = "Obróconych stron: " + parsed.pages.length + " z " + file.pages +
+          " (o " + angle + "°).";
+        ready = true;
+      }
+    }
+
+    box.textContent = text;
+    if (ready) box.classList.add("ready");
+    state.rotateReady = ready;
+    if (state.mode === "rotate") {
+      rotateRunBtn.disabled = state.busy || !ready;
+      updateRunLabel();
+    }
+  }
+
+  function applyRotateMode() {
+    var mode = rotateModeValue();
+    el("rotatePagesFields").classList.toggle("hidden", mode !== "selected");
+    updateRotateSummary();
+  }
+
+  function runRotate() {
+    var file = state.rotate;
+    if (!file || !file.path || state.busy) return;
+    var mode = rotateModeValue();
+    var spec = { angle: rotateAngleValue(), mode: mode };
+    if (mode === "selected") spec.pages = el("rotatePages").value.trim();
+
+    clearError();
+    el("resultCard").classList.add("hidden");
+    setBusy(true, "Obracam strony...");
+    api("/api/rotate", { path: file.path, spec: spec })
+      .then(function (result) {
+        return result.staged ? downloadResult(result) : result;
+      })
+      .then(function (result) {
+        showRotateResult(result);
+      })
+      .catch(function (error) {
+        showError(error.message);
+      })
+      .then(function () {
+        setBusy(false);
+      });
+  }
+
+  function showRotateResult(result) {
+    resetResult();
+    state.lastResult = result;
+    el("resultCard").classList.remove("hidden");
+    el("againBtn").classList.add("hidden");
+    var sub = "Obrót o " + result.angle + "°: " + result.rotated_count + " " +
+      pageWord(result.rotated_count) + " z " + result.page_count + ".";
+    if (result.uploaded) {
+      el("resultTitle").textContent = "Gotowe — plik pobrany";
+      el("resultSub").textContent = sub + " Plik zapisano w folderze Pobrane.";
+      el("resultPath").textContent = result.output_name;
+      el("revealBtn").classList.add("hidden");
+      el("openBtn").classList.add("hidden");
+    } else {
+      el("resultTitle").textContent = "Gotowe";
+      el("resultSub").textContent = sub;
+      el("resultPath").textContent = result.output;
+      el("revealBtn").classList.remove("hidden");
+      el("openBtn").classList.remove("hidden");
+    }
+    el("resultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  el("rotateDropzone").addEventListener("click", pickRotateFile);
+  el("rotateDropzone").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      pickRotateFile();
+    }
+  });
+  el("rotateFileInput").addEventListener("change", function () {
+    var file = el("rotateFileInput").files && el("rotateFileInput").files[0];
+    if (file) setRotateFromFile(file);
+    el("rotateFileInput").value = "";
+  });
+  ["dragenter", "dragover"].forEach(function (type) {
+    el("rotateDropzone").addEventListener(type, function (event) {
+      if (!event.dataTransfer) return;
+      event.preventDefault();
+      el("rotateDropzone").classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    el("rotateDropzone").addEventListener(type, function () {
+      el("rotateDropzone").classList.remove("dragover");
+    });
+  });
+  el("rotateDropzone").addEventListener("drop", function (event) {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var file = event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) setRotateFromFile(file);
+  });
+
+  document.querySelectorAll('input[name="rotateAngle"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      updateRotateSummary();
+      scheduleSave();
+    });
+  });
+  document.querySelectorAll('input[name="rotateMode"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      applyRotateMode();
+      scheduleSave();
+    });
+  });
+  el("rotatePages").addEventListener("input", function () {
+    updateRotateSummary();
+    scheduleSave();
+  });
+
   // --- edytor PDF -----------------------------------------------------------
   function editorNumber(value) {
     var number = parseFloat(value);
@@ -3410,7 +3774,7 @@
 
   // --- podgląd --------------------------------------------------------------
   function previewTarget() {
-    if (state.mode === "folder" || state.mode === "editor") return null;
+    if (state.mode === "folder" || state.mode === "editor" || state.mode === "rotate") return null;
     return state.path;
   }
 
@@ -3535,18 +3899,21 @@
     var inSplice = state.mode === "splice";
     var inSplit = state.mode === "split";
     var inRemove = state.mode === "remove";
+    var inRotate = state.mode === "rotate";
     var inEditor = state.mode === "editor";
     el("progress").classList.toggle("hidden",
-      !busy || inSplice || inSplit || inRemove || inEditor);
+      !busy || inSplice || inSplit || inRemove || inRotate || inEditor);
     el("spliceProgress").classList.toggle("hidden", !busy || !inSplice);
     el("splitProgress").classList.toggle("hidden", !busy || !inSplit);
     el("removeProgress").classList.toggle("hidden", !busy || !inRemove);
+    el("rotateProgress").classList.toggle("hidden", !busy || !inRotate);
     el("editorLoading").classList.toggle("hidden", !busy || !inEditor);
     if (text) {
       el("progressText").textContent = text;
       el("spliceProgressText").textContent = text;
       el("splitProgressText").textContent = text;
       el("removeProgressText").textContent = text;
+      el("rotateProgressText").textContent = text;
       el("editorLoading").textContent = text;
     }
     document.querySelectorAll("button").forEach(function (button) {
@@ -3556,12 +3923,14 @@
       : state.mode === "folder" ? (!!state.folder && state.folder.pdf_count > 0)
       : state.mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
       : state.mode === "split" ? !!state.split.path
+      : state.mode === "rotate" ? !!state.rotate.path
       : state.mode === "editor" ? !!state.editor.page
       : !!state.remove.path;
     runBtn.disabled = busy || !ready;
     spliceRunBtn.disabled = busy || !state.spliceReady;
     splitRunBtn.disabled = busy || !state.splitReady;
     removeRunBtn.disabled = busy || !state.removeReady;
+    rotateRunBtn.disabled = busy || !state.rotateReady;
     prevBtn.disabled = busy || !state.previewTotal || (state.previewPage || 1) <= 1;
     nextBtn.disabled = busy || !state.previewTotal || state.previewPage >= state.previewTotal;
     if (inEditor) updateEditorControls();
@@ -3574,6 +3943,7 @@
     if (state.mode === "splice") return runSplice();
     if (state.mode === "split") return runSplit();
     if (state.mode === "remove") return runRemove();
+    if (state.mode === "rotate") return runRotate();
 
     if (!state.path) return;
     clearError();
@@ -3746,6 +4116,7 @@
   spliceRunBtn.addEventListener("click", run);
   splitRunBtn.addEventListener("click", run);
   removeRunBtn.addEventListener("click", run);
+  rotateRunBtn.addEventListener("click", run);
   el("againBtn").addEventListener("click", function () { resetFile(); pickNative(); });
 
   el("revealBtn").addEventListener("click", function () {
@@ -3828,6 +4199,7 @@
   updateSpliceSummary();
   applySplitMode();
   applyRemoveMode();
+  applyRotateMode();
   setEditorTool("select");
   updateEditorControls();
 

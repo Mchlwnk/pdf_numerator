@@ -35,6 +35,7 @@ from .fonts import app_resource_dir
 from .options import NumberOptions, OptionsError
 from .paths import PathError, ensure_pdf_source, is_writable_directory
 from .remove import RemoveError, RemoveOptions, remove_pages
+from .rotate import RotateError, RotateOptions, rotate_pages
 from .split import SplitError, SplitOptions, split_pdf
 
 log = logging.getLogger(__name__)
@@ -396,6 +397,8 @@ def _make_handler(app: LocalApp):
                     return self._handle_split()
                 if parsed.path == "/api/remove":
                     return self._handle_remove()
+                if parsed.path == "/api/rotate":
+                    return self._handle_rotate()
                 if parsed.path == "/api/editor/open":
                     return self._handle_editor_open()
                 if parsed.path == "/api/editor/page":
@@ -443,7 +446,7 @@ def _make_handler(app: LocalApp):
                 if parsed.path == "/api/quit":
                     return self._handle_quit()
             except (ApiError, PathError, OptionsError, NumberingError, BatchError,
-                    AssembleError, SplitError, RemoveError, EditorError,
+                    AssembleError, SplitError, RemoveError, RotateError, EditorError,
                     DialogUnavailable) as exc:
                 message = getattr(exc, "message", None) or str(exc)
                 log.warning("Błąd %s: %s", parsed.path, message)
@@ -588,6 +591,31 @@ def _make_handler(app: LocalApp):
                 "numbered": numbered is not None,
                 "first_number": numbered.first_number if numbered else None,
                 "last_number": numbered.last_number if numbered else None,
+                "warnings": [],
+            })
+
+        def _handle_rotate(self) -> None:
+            data = self._json_body()
+            path = _require_path(data)
+            spec = data.get("spec") or {}
+            if not isinstance(spec, dict):
+                raise ApiError("Niepoprawne ustawienia obracania stron.")
+            options = RotateOptions(
+                angle=_int_field(spec, "angle", 90),
+                mode=str(spec.get("mode", "all")),
+                pages=str(spec.get("pages", "")),
+            )
+            result = rotate_pages(path, options)
+            log.info("Obrócono strony: %s", result.describe())
+            return self._json({
+                "ok": True,
+                "output": str(result.output_path),
+                "output_name": result.output_path.name,
+                "staged": app.is_staged(result.output_path),
+                "page_count": result.page_count,
+                "rotated_count": len(result.rotated_pages),
+                "rotated_pages": result.rotated_pages,
+                "angle": result.angle,
                 "warnings": [],
             })
 

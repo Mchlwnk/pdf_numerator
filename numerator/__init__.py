@@ -3,6 +3,7 @@
 from .assemble import AssembleError, SpliceOperation, SpliceResult, splice_pdfs
 from .split import SplitError, SplitOptions, SplitPart, SplitResult, split_pdf
 from .remove import RemoveError, RemoveOptions, RemoveResult, remove_pages
+from .rotate import RotateError, RotateOptions, RotateResult, rotate_pages
 from .editor import (
     EditorError,
     EditorImage,
@@ -59,6 +60,9 @@ __all__ = [
     "RemoveError",
     "RemoveOptions",
     "RemoveResult",
+    "RotateError",
+    "RotateOptions",
+    "RotateResult",
     "SpliceOperation",
     "SpliceResult",
     "SplitError",
@@ -77,10 +81,11 @@ __all__ = [
     "render_preview",
     "remove_pages",
     "resolve_output",
+    "rotate_pages",
     "splice_pdfs",
     "split_pdf",
     "to_alpha",
     "to_roman",
 ]
 
-__version__ = "0.8.0"
+__version__ = "0.8.1"

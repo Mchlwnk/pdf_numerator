@@ -24,10 +24,13 @@ from numerator import (  # noqa: E402
     SplitOptions,
     RemoveError,
     RemoveOptions,
+    RotateError,
+    RotateOptions,
     build_plan,
     number_pdf,
     parse_hex_color,
     remove_pages,
+    rotate_pages,
     render_label_sample,
     render_preview,
     splice_pdfs,
@@ -1047,6 +1050,68 @@ def main() -> int:
         except EditorError:
             check("edytor: zamknięta sesja", True)
         editor.close()
+
+        print("[23] obracanie stron")
+        rotate_src = labeled(tmp / "obrot.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        rotate_digest = hashlib.sha256(rotate_src.read_bytes()).hexdigest()
+
+        rotated_all = rotate_pages(rotate_src, RotateOptions(angle=90, mode="all"))
+        check("obrót: wszystkie strony", rotated_all.rotated_pages == [1, 2, 3, 4, 5, 6],
+              str(rotated_all.rotated_pages))
+        check("obrót: nazwa", rotated_all.output_path.name == "obrot_obrocony.pdf",
+              rotated_all.output_path.name)
+        with pymupdf.open(rotated_all.output_path) as rotated_doc:
+            rotations = [page.rotation for page in rotated_doc]
+            texts = [page.get_text().strip() for page in rotated_doc]
+        check("obrót: kąty wszystkich stron", rotations == [90] * 6, str(rotations))
+        check("obrót: treść zachowana", texts == ["P1", "P2", "P3", "P4", "P5", "P6"],
+              str(texts))
+        check("obrót: oryginał nietknięty",
+              hashlib.sha256(rotate_src.read_bytes()).hexdigest() == rotate_digest)
+
+        rotated_selected = rotate_pages(
+            rotate_src, RotateOptions(angle=180, mode="selected", pages="2,4-5")
+        )
+        with pymupdf.open(rotated_selected.output_path) as rotated_doc:
+            rotations = [page.rotation for page in rotated_doc]
+        check("obrót: wybrane strony", rotations == [0, 180, 0, 180, 180, 0],
+              str(rotations))
+        check("obrót: druga nazwa",
+              rotated_selected.output_path.name == "obrot_obrocony_2.pdf",
+              rotated_selected.output_path.name)
+
+        rotated_twice = rotate_pages(
+            rotated_all.output_path, RotateOptions(angle=270, mode="selected", pages="1")
+        )
+        with pymupdf.open(rotated_twice.output_path) as rotated_doc:
+            rotations = [page.rotation for page in rotated_doc]
+        check("obrót: 90 + 270 = 0", rotations[0] == 0, str(rotations))
+
+        to_left = rotate_pages(rotate_src, RotateOptions(angle=270, mode="all"))
+        with pymupdf.open(to_left.output_path) as rotated_doc:
+            rotations = [page.rotation for page in rotated_doc]
+        check("obrót: 270 w lewo", rotations == [270] * 6, str(rotations))
+
+        for label, factory in (
+            ("zły kąt", lambda: RotateOptions(angle=45)),
+            ("zły tryb", lambda: RotateOptions(mode="coś")),
+            ("kąt tekstem", lambda: RotateOptions(angle="90")),
+        ):
+            try:
+                factory()
+                check(f"obrót: {label}", False, "brak wyjątku")
+            except RotateError:
+                check(f"obrót: {label}", True)
+        for label, options in (
+            ("brak stron", RotateOptions(mode="selected", pages="")),
+            ("zakres poza dokumentem", RotateOptions(mode="selected", pages="7")),
+            ("błędny zapis zakresu", RotateOptions(mode="selected", pages="abc")),
+        ):
+            try:
+                rotate_pages(rotate_src, options)
+                check(f"obrót: {label}", False, "brak wyjątku")
+            except RotateError:
+                check(f"obrót: {label}", True)
 
     print()
     if failures:
