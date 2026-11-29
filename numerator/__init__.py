@@ -2,6 +2,7 @@
 
 from .assemble import AssembleError, SpliceOperation, SpliceResult, splice_pdfs
 from .split import SplitError, SplitOptions, SplitPart, SplitResult, split_pdf
+from .remove import RemoveError, RemoveOptions, RemoveResult, remove_pages
 from .core import (
     LabelPlan,
     NumberingError,
@@ -41,6 +42,9 @@ __all__ = [
     "PathError",
     "PdfInfo",
     "PreviewImage",
+    "RemoveError",
+    "RemoveOptions",
+    "RemoveResult",
     "SpliceOperation",
     "SpliceResult",
     "SplitError",
@@ -57,6 +61,7 @@ __all__ = [
     "parse_page_ranges",
     "render_label_sample",
     "render_preview",
+    "remove_pages",
     "resolve_output",
     "splice_pdfs",
     "split_pdf",
@@ -64,4 +69,4 @@ __all__ = [
     "to_roman",
 ]
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"

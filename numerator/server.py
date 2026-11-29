@@ -33,6 +33,7 @@ from .dialogs import DialogHost, DialogUnavailable
 from .fonts import app_resource_dir
 from .options import NumberOptions, OptionsError
 from .paths import PathError, ensure_pdf_source, is_writable_directory
+from .remove import RemoveError, RemoveOptions, remove_pages
 from .split import SplitError, SplitOptions, split_pdf
 
 log = logging.getLogger(__name__)
@@ -364,6 +365,8 @@ def _make_handler(app: LocalApp):
                     return self._handle_splice()
                 if parsed.path == "/api/split":
                     return self._handle_split()
+                if parsed.path == "/api/remove":
+                    return self._handle_remove()
                 if parsed.path == "/api/scan":
                     return self._handle_scan()
                 if parsed.path == "/api/folder-number":
@@ -391,7 +394,7 @@ def _make_handler(app: LocalApp):
                 if parsed.path == "/api/quit":
                     return self._handle_quit()
             except (ApiError, PathError, OptionsError, NumberingError, BatchError,
-                    AssembleError, SplitError, DialogUnavailable) as exc:
+                    AssembleError, SplitError, RemoveError, DialogUnavailable) as exc:
                 message = getattr(exc, "message", None) or str(exc)
                 log.warning("Błąd %s: %s", parsed.path, message)
                 return self._error(message, getattr(exc, "status", 400))
@@ -495,6 +498,44 @@ def _make_handler(app: LocalApp):
                 "replaced_pages": result.replaced_pages,
                 "numbered": numbered is not None,
                 "pages_numbered": numbered.pages_numbered if numbered else 0,
+                "first_number": numbered.first_number if numbered else None,
+                "last_number": numbered.last_number if numbered else None,
+                "warnings": [],
+            })
+
+        def _handle_remove(self) -> None:
+            data = self._json_body()
+            path = _require_path(data)
+            spec = data.get("spec") or {}
+            if not isinstance(spec, dict):
+                raise ApiError("Niepoprawne ustawienia usuwania stron.")
+            options = RemoveOptions(
+                mode=str(spec.get("mode", "selected")),
+                pages=str(spec.get("pages", "")),
+                every=_int_field(spec, "every", 2),
+            )
+            number_value = data.get("number", False)
+            if isinstance(number_value, str):
+                number = number_value.strip().lower() not in ("0", "false", "no", "off", "")
+            else:
+                number = bool(number_value)
+            number_options = (
+                NumberOptions.from_dict(data.get("options")) if number else NumberOptions()
+            )
+            result = remove_pages(
+                path, options, number=number, number_options=number_options
+            )
+            numbered = result.numbered
+            log.info("Usunięto strony: %s", result.describe())
+            return self._json({
+                "ok": True,
+                "output": str(result.output_path),
+                "output_name": result.output_path.name,
+                "staged": app.is_staged(result.output_path),
+                "page_count_before": result.page_count_before,
+                "page_count_after": result.page_count_after,
+                "removed_count": len(result.removed_pages),
+                "numbered": numbered is not None,
                 "first_number": numbered.first_number if numbered else None,
                 "last_number": numbered.last_number if numbered else None,
                 "warnings": [],

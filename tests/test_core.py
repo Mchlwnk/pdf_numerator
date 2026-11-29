@@ -20,9 +20,12 @@ from numerator import (  # noqa: E402
     SpliceOperation,
     SplitError,
     SplitOptions,
+    RemoveError,
+    RemoveOptions,
     build_plan,
     number_pdf,
     parse_hex_color,
+    remove_pages,
     render_label_sample,
     render_preview,
     splice_pdfs,
@@ -699,6 +702,69 @@ def main() -> int:
                 check(label, False, "brak wyjątku")
             except SplitError:
                 check(label, True)
+
+        print("[21] usuwanie stron")
+        remove_src = labeled(tmp / "usun.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        remove_digest = hashlib.sha256(remove_src.read_bytes()).hexdigest()
+
+        selected = remove_pages(remove_src, RemoveOptions(pages="2,4-5"))
+        check("selected: pozostało", selected.page_count_after == 3,
+              str(selected.page_count_after))
+        check("selected: usunięte strony", selected.removed_pages == [2, 4, 5],
+              str(selected.removed_pages))
+        check("selected: nazwa", selected.output_path.name == "usun_bez-stron.pdf",
+              selected.output_path.name)
+        with pymupdf.open(selected.output_path) as doc:
+            texts = [page.get_text().strip() for page in doc]
+        check("selected: zawartość", texts == ["P1", "P3", "P6"], str(texts))
+        check("oryginał nietknięty",
+              hashlib.sha256(remove_src.read_bytes()).hexdigest() == remove_digest)
+
+        every_src = labeled(tmp / "every.pdf", ["P1", "P2", "P3", "P4", "P5", "P6"])
+        every_result = remove_pages(every_src, RemoveOptions(mode="every", every=2))
+        check("every 2: usunięte", every_result.removed_pages == [2, 4, 6],
+              str(every_result.removed_pages))
+        with pymupdf.open(every_result.output_path) as doc:
+            texts = [page.get_text().strip() for page in doc]
+        check("every 2: zawartość", texts == ["P1", "P3", "P5"], str(texts))
+
+        seven = labeled(tmp / "seven.pdf", ["1", "2", "3", "4", "5", "6", "7"])
+        every_three = remove_pages(seven, RemoveOptions(mode="every", every=3))
+        check("every 3: usunięte", every_three.removed_pages == [3, 6],
+              str(every_three.removed_pages))
+
+        numbered = remove_pages(
+            labeled(tmp / "num.pdf", ["P1", "P2", "P3", "P4"]),
+            RemoveOptions(pages="1"),
+            number=True,
+            number_options=NumberOptions(template="{n}"),
+        )
+        check("usuwanie z numeracją: nazwa",
+              numbered.output_path.name == "num_numerowany.pdf",
+              numbered.output_path.name)
+        with pymupdf.open(numbered.output_path) as doc:
+            labels = [labels_in_band(page) for page in doc]
+            texts = [page.get_text().strip().splitlines()[0] for page in doc]
+        check("usuwanie z numeracją: numery", labels == ["1", "2", "3"], str(labels))
+        check("usuwanie z numeracją: zawartość", texts == ["P2", "P3", "P4"], str(texts))
+
+        for label, options in (
+            ("brak stron do usunięcia", RemoveOptions(pages="")),
+            ("wszystkie strony", RemoveOptions(pages="1-6")),
+            ("zakres poza dokumentem", RemoveOptions(pages="7")),
+            ("co 10 stron w dokumencie 6-stronicowym", RemoveOptions(mode="every", every=10)),
+        ):
+            try:
+                remove_pages(remove_src, options)
+                check(label, False, "brak wyjątku")
+            except RemoveError:
+                check(label, True)
+
+        try:
+            RemoveOptions(mode="every", every=1)
+            check("co 1 stronę odrzucone", False, "brak wyjątku")
+        except RemoveError:
+            check("co 1 stronę odrzucone", True)
 
     print()
     if failures:

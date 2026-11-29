@@ -431,7 +431,55 @@ def main() -> int:
             })
             check("split: zakres poza dokumentem", status == 400, str(status))
 
-            print("[10] probka napisu")
+            print("[10] usuwanie stron przez API")
+            remove_src = make_pdf(tmp / "remove-api.pdf", pages=6)
+            status, _, body = call(base + "/api/remove", payload={
+                "path": str(remove_src), "spec": {"mode": "selected", "pages": "2,4"},
+            })
+            removed = json.loads(body)
+            check("remove: status", status == 200 and removed.get("ok") is True, body[:200])
+            check("remove: zostało 4", removed["page_count_after"] == 4,
+                  str(removed.get("page_count_after")))
+            check("remove: usunięto 2", removed["removed_count"] == 2,
+                  str(removed.get("removed_count")))
+            check("remove: nazwa", removed["output_name"] == "remove-api_bez-stron.pdf",
+                  removed.get("output_name"))
+            check("remove: bez numeracji", removed["numbered"] is False)
+
+            status, _, body = call(base + "/api/remove", payload={
+                "path": str(remove_src),
+                "spec": {"mode": "every", "every": 2},
+                "number": True,
+                "options": {"template": "{n}"},
+            })
+            removed_numbered = json.loads(body)
+            check("remove every: zostały 3", removed_numbered["page_count_after"] == 3,
+                  str(removed_numbered.get("page_count_after")))
+            check("remove every: numeracja",
+                  removed_numbered["numbered"] is True and
+                  removed_numbered["last_number"] == 3, str(removed_numbered))
+
+            status, _, body = call(base + "/api/remove", payload={
+                "path": str(remove_src), "spec": {"mode": "selected", "pages": "1-6"},
+            })
+            check("remove: wszystkie strony odrzucone", status == 400, str(status))
+            status, _, body = call(base + "/api/remove", payload={
+                "path": str(remove_src), "spec": {"mode": "every", "every": 1},
+            })
+            check("remove: co 1 stronę odrzucone", status == 400, str(status))
+
+            status, _, body = call(base + "/api/remove", payload={
+                "path": staged_insert["path"], "spec": {"mode": "selected", "pages": "1"},
+            })
+            staged_removed = json.loads(body)
+            check("remove: plik z sesji", staged_removed.get("staged") is True,
+                  body[:200])
+            status, _, body = call(base + "/api/download",
+                                   payload={"path": staged_removed["output"]})
+            check("remove: wynik z sesji do pobrania",
+                  status == 200 and body[:5] == b"%PDF-", str(status))
+
+            print("[11] probka napisu")
             status, headers, body = call(base + "/api/label-sample", payload={
                 "path": str(style_src),
                 "options": {"style": "roman", "template": "Strona {n} z {total}"},
@@ -447,13 +495,13 @@ def main() -> int:
             })
             check("probka dla pominiętej strony to blad", status == 400, str(status))
 
-            print("[11] wybor pliku bez Tk i 404")
+            print("[12] wybor pliku bez Tk i 404")
             status, _, body = call(base + "/api/pick", payload={})
             check("pick bez Tk -> 501", status == 501, str(status))
             status, _, body = call(base + "/api/nieznany", payload={})
             check("nieznany endpoint", status == 404, str(status))
 
-            print("[12] zamkniecie")
+            print("[13] zamkniecie")
             status, _, body = call(base + "/api/quit", payload={})
             check("quit ok", status == 200 and json.loads(body)["ok"] is True)
         finally:

@@ -336,6 +336,7 @@
     <button class="mode" id="modeFolder" role="tab" aria-selected="false">Cały folder</button>
     <button class="mode" id="modeSplice" role="tab" aria-selected="false">Wstaw / zastąp strony</button>
     <button class="mode" id="modeSplit" role="tab" aria-selected="false">Podziel PDF</button>
+    <button class="mode" id="modeRemove" role="tab" aria-selected="false">Usuń strony</button>
   </div>
 
   <!-- tryb: jeden plik -->
@@ -487,6 +488,67 @@
 
       <div class="actions" id="splitActions">
         <button class="primary" id="splitRunBtn" disabled>Podziel PDF</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- tryb: usuń strony -->
+  <div id="removeBlock" class="hidden">
+    <section class="card composer">
+      <h2>Usuń strony z PDF</h2>
+
+      <div class="field">
+        <span class="label">Dokument</span>
+        <div class="dropzone compact" id="removeDropzone" tabindex="0" role="button"
+             aria-label="Wybierz lub przeciągnij PDF do usunięcia stron">
+          <div class="dz-title" id="removeDropTitle">Przeciągnij PDF tutaj</div>
+          <div class="dz-sub" id="removeDropSub">albo kliknij, aby wybrać z dysku</div>
+        </div>
+        <input type="file" id="removeFileInput" accept="application/pdf,.pdf" class="hidden">
+      </div>
+
+      <div class="field">
+        <span class="label">Co usunąć</span>
+        <div class="radio-stack">
+          <label class="checkline"><input type="radio" name="removeMode" value="selected" checked>
+            <span>wybrane strony</span></label>
+          <label class="checkline"><input type="radio" name="removeMode" value="every">
+            <span>co X-tą stronę</span></label>
+        </div>
+      </div>
+
+      <div class="row" id="removePagesFields">
+        <div class="field">
+          <label class="label" for="removePages">Strony do usunięcia</label>
+          <input type="text" id="removePages" placeholder="np. 3, 5-7" spellcheck="false">
+          <div class="hint">Zapis jak w drukarce: <code>3</code>, <code>5-7</code>, <code>10-</code>.</div>
+        </div>
+      </div>
+
+      <div class="row hidden" id="removeEveryFields">
+        <div class="field">
+          <label class="label" for="removeEvery">Usuń co X-tą stronę</label>
+          <input type="number" id="removeEvery" min="2" max="9999" step="1" value="2">
+          <div class="hint">np. 2 usuwa strony 2, 4, 6…</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="checkline">
+          <input type="checkbox" id="removeNumber">
+          <span>numeruj strony po usunięciu (ustawienia numeracji poniżej)</span>
+        </label>
+      </div>
+
+      <div class="composer-summary" id="removeSummary">Wybierz dokument, z którego usunąć strony.</div>
+
+      <div class="progress hidden" id="removeProgress">
+        <div class="bar"></div>
+        <span id="removeProgressText">Usuwam strony...</span>
+      </div>
+
+      <div class="actions" id="removeActions">
+        <button class="primary" id="removeRunBtn" disabled>Usuń strony</button>
       </div>
     </section>
   </div>
@@ -731,9 +793,11 @@
     jobTimer: null,
     spliceReady: false,
     splitReady: false,
+    removeReady: false,
     dragIndex: null,
     splice: { main: null, inserts: [], mode: "insert" },
     split: { path: null, name: null, pages: null },
+    remove: { path: null, name: null, pages: null },
     lastResult: null
   };
   var canPick = false;
@@ -749,6 +813,7 @@
   var runBtn = el("runBtn");
   var spliceRunBtn = el("spliceRunBtn");
   var splitRunBtn = el("splitRunBtn");
+  var removeRunBtn = el("removeRunBtn");
   var previewImg = el("previewImg");
   var previewLoading = el("previewLoading");
   var previewEmpty = el("previewEmpty");
@@ -907,7 +972,11 @@
       splitMode: splitModeValue(),
       splitChunk: el("splitChunk").value,
       splitRanges: el("splitRanges").value,
-      splitCuts: el("splitCuts").value
+      splitCuts: el("splitCuts").value,
+      removeMode: removeModeValue(),
+      removePages: el("removePages").value,
+      removeEvery: el("removeEvery").value,
+      removeNumber: el("removeNumber").checked
     };
   }
 
@@ -962,6 +1031,12 @@
     setValue("splitChunk", data.splitChunk);
     setValue("splitRanges", data.splitRanges);
     setValue("splitCuts", data.splitCuts);
+    setValue("removePages", data.removePages);
+    setValue("removeEvery", data.removeEvery);
+    setValue("removeNumber", data.removeNumber);
+    var removeRadio = data.removeMode &&
+      document.querySelector('input[name="removeMode"][value="' + data.removeMode + '"]');
+    if (removeRadio) removeRadio.checked = true;
     var splitRadio = data.splitMode &&
       document.querySelector('input[name="splitMode"][value="' + data.splitMode + '"]');
     if (splitRadio) splitRadio.checked = true;
@@ -993,8 +1068,13 @@
     el("splitRanges").value = "";
     el("splitCuts").value = "";
     document.querySelector('input[name="splitMode"][value="after"]').checked = true;
+    el("removePages").value = "";
+    el("removeEvery").value = "2";
+    el("removeNumber").checked = false;
+    document.querySelector('input[name="removeMode"][value="selected"]').checked = true;
     updateOpacityLabel();
     applySplitMode();
+    applyRemoveMode();
     updatePreviewExample();
     schedulePreview(0);
     scheduleSave();
@@ -1007,35 +1087,45 @@
     el("modeFolder").classList.toggle("active", mode === "folder");
     el("modeSplice").classList.toggle("active", mode === "splice");
     el("modeSplit").classList.toggle("active", mode === "split");
+    el("modeRemove").classList.toggle("active", mode === "remove");
     el("modeFile").setAttribute("aria-selected", mode === "file" ? "true" : "false");
     el("modeFolder").setAttribute("aria-selected", mode === "folder" ? "true" : "false");
     el("modeSplice").setAttribute("aria-selected", mode === "splice" ? "true" : "false");
     el("modeSplit").setAttribute("aria-selected", mode === "split" ? "true" : "false");
+    el("modeRemove").setAttribute("aria-selected", mode === "remove" ? "true" : "false");
     el("fileBlock").classList.toggle("hidden", mode !== "file");
     el("folderBlock").classList.toggle("hidden", mode !== "folder");
     el("spliceBlock").classList.toggle("hidden", mode !== "splice");
     el("splitBlock").classList.toggle("hidden", mode !== "split");
+    el("removeBlock").classList.toggle("hidden", mode !== "remove");
     el("previewCard").classList.toggle("hidden", mode !== "file");
     el("folderPanel").classList.toggle("hidden", mode !== "folder");
-    el("optionsActions").classList.toggle("hidden", mode === "splice" || mode === "split");
+    el("optionsActions").classList.toggle(
+      "hidden", mode === "splice" || mode === "split" || mode === "remove"
+    );
     el("spliceActions").classList.toggle("hidden", mode !== "splice");
     el("splitActions").classList.toggle("hidden", mode !== "split");
-    workspace.classList.toggle("single", mode === "splice" || mode === "split");
+    el("removeActions").classList.toggle("hidden", mode !== "remove");
+    workspace.classList.toggle("single", mode === "splice" || mode === "split" || mode === "remove");
     el("againBtn").classList.toggle("hidden", mode !== "file");
 
     var ready = mode === "file" ? !!state.path
       : mode === "folder" ? !!state.folder
       : mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
-      : !!state.split.path;
+      : mode === "split" ? !!state.split.path
+      : !!state.remove.path;
     var showWorkspace = mode === "file" ? !!state.path
       : mode === "folder" ? !!state.folder
       : mode === "splice" ? (!!(state.splice.main && state.splice.inserts.length) &&
                             el("numberAfter").checked)
+      : mode === "remove" ? (!!state.remove.path && !!state.removeReady &&
+                            el("removeNumber").checked)
       : false;
     workspace.classList.toggle("hidden", !showWorkspace);
     runBtn.disabled = state.busy || !ready;
     spliceRunBtn.disabled = state.busy || !state.spliceReady;
     splitRunBtn.disabled = state.busy || !state.splitReady;
+    removeRunBtn.disabled = state.busy || !state.removeReady;
     el("resultCard").classList.add("hidden");
     clearError();
     updateRunLabel();
@@ -1059,6 +1149,10 @@
     } else if (state.mode === "split") {
       runBtn.textContent = "Podziel PDF";
       splitRunBtn.textContent = "Podziel PDF";
+    } else if (state.mode === "remove") {
+      var removeLabel = el("removeNumber").checked ? "Usuń i ponumeruj" : "Usuń strony";
+      runBtn.textContent = removeLabel;
+      removeRunBtn.textContent = removeLabel;
     } else {
       runBtn.textContent = "Ponumeruj strony";
     }
@@ -1186,6 +1280,10 @@
     if (file) {
       if (state.mode === "split") {
         setSplitFromFile(file);
+        return;
+      }
+      if (state.mode === "remove") {
+        setRemoveFromFile(file);
         return;
       }
       if (state.mode !== "file") setMode("file");
@@ -1340,6 +1438,10 @@
   el("modeSplit").addEventListener("click", function () {
     setMode("split");
     applySplitMode();
+  });
+  el("modeRemove").addEventListener("click", function () {
+    setMode("remove");
+    applyRemoveMode();
   });
 
   // --- wstaw / zastąp strony ------------------------------------------------
@@ -2197,6 +2299,263 @@
     clearDragClasses();
   });
 
+  // --- usuń strony ----------------------------------------------------------
+  function removeModeValue() {
+    var checked = document.querySelector('input[name="removeMode"]:checked');
+    return checked ? checked.value : "selected";
+  }
+
+  function setRemoveFile(info) {
+    state.remove = {
+      path: info.path,
+      name: info.name,
+      pages: info.page_count,
+      staged: !!info.staged
+    };
+    el("removeDropTitle").textContent = info.name;
+    el("removeDropSub").textContent = info.page_count + " " + pageWord(info.page_count) +
+      (info.staged ? " · kopia tymczasowa" : "") + " — kliknij, aby zmienić";
+    updateRemoveSummary();
+  }
+
+  function setRemoveFromFile(file) {
+    if (!/\.pdf$/i.test(file.name)) {
+      showError("To nie jest plik PDF.");
+      return;
+    }
+    clearError();
+    setBusy(true, "Przygotowuję dokument...");
+    stageForSplice(file)
+      .then(function (info) { setRemoveFile(info); })
+      .catch(function (error) { showError(error.message); })
+      .then(function () { setBusy(false); });
+  }
+
+  function pickRemoveFile() {
+    if (state.busy) return;
+    if (!canPick) { el("removeFileInput").click(); return; }
+    clearError();
+    setBusy(true, "Czekam na wybór pliku...");
+    api("/api/pick", {}).then(function (result) {
+      if (result.cancelled) return;
+      setRemoveFile(result);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+    });
+  }
+
+  function parseRemovePages(text, total) {
+    var pages = [];
+    var error = null;
+    String(text || "").split(/[,;]/).forEach(function (raw) {
+      if (error) return;
+      var chunk = raw.trim().replace(/\s+/g, "");
+      if (!chunk) return;
+      var parts = chunk.split("-");
+      if (parts.length > 2 || !/^\d+$/.test(parts[0])) {
+        error = "Niepoprawny zakres: " + raw.trim();
+        return;
+      }
+      var start = Number(parts[0]);
+      var end = start;
+      if (parts.length === 2) {
+        if (!parts[1]) {
+          end = total;
+        } else if (/^\d+$/.test(parts[1])) {
+          end = Number(parts[1]);
+        } else {
+          error = "Niepoprawny zakres: " + raw.trim();
+          return;
+        }
+      }
+      if (start < 1 || end < start) {
+        error = "Zakres " + raw.trim() + " jest odwrócony.";
+        return;
+      }
+      if (end > total) {
+        error = "Zakres " + raw.trim() + " jest poza dokumentem (1-" + total + ").";
+        return;
+      }
+      for (var page = start; page <= end; page += 1) {
+        if (pages.indexOf(page) === -1) pages.push(page);
+      }
+    });
+    pages.sort(function (a, b) { return a - b; });
+    return { pages: pages, error: error };
+  }
+
+  function updateRemoveSummary() {
+    var file = state.remove;
+    var box = el("removeSummary");
+    box.classList.remove("ready", "invalid");
+    var ready = false;
+    var text;
+    var removedCount = 0;
+    var remaining = 0;
+
+    if (!file || !file.path) {
+      text = "Wybierz dokument, z którego usunąć strony.";
+    } else if (removeModeValue() === "selected") {
+      var parsed = parseRemovePages(el("removePages").value, file.pages);
+      if (parsed.error) {
+        text = parsed.error;
+        box.classList.add("invalid");
+      } else if (!parsed.pages.length) {
+        text = "Wpisz strony do usunięcia, np. 3, 5-7.";
+        box.classList.add("invalid");
+      } else if (parsed.pages.length >= file.pages) {
+        text = "Nie można usunąć wszystkich stron - zostaw przynajmniej jedną.";
+        box.classList.add("invalid");
+      } else {
+        removedCount = parsed.pages.length;
+        remaining = file.pages - removedCount;
+        text = "Usuniętych zostanie " + removedCount + " " + pageWord(removedCount) +
+          ", pozostanie " + remaining + " " + pageWord(remaining) + ".";
+        ready = true;
+      }
+    } else {
+      var every = Math.max(2, Math.round(numeric("removeEvery", 2)));
+      removedCount = Math.floor(file.pages / every);
+      remaining = file.pages - removedCount;
+      if (removedCount === 0) {
+        text = "Przy takim ustawieniu nie ma czego usunąć (dokument ma " +
+          file.pages + " " + pageWord(file.pages) + ").";
+        box.classList.add("invalid");
+      } else {
+        text = "Usuniętych zostanie " + removedCount + " " + pageWord(removedCount) +
+          " (co " + every + ".), pozostanie " + remaining + " " + pageWord(remaining) + ".";
+        ready = true;
+      }
+    }
+
+    box.textContent = text;
+    if (ready) box.classList.add("ready");
+    state.removeReady = ready;
+    var numbering = el("removeNumber").checked;
+    if (state.mode === "remove") {
+      removeRunBtn.disabled = state.busy || !ready;
+      workspace.classList.toggle("hidden", !(ready && numbering));
+    }
+    updateRunLabel();
+  }
+
+  function applyRemoveMode() {
+    var mode = removeModeValue();
+    el("removePagesFields").classList.toggle("hidden", mode !== "selected");
+    el("removeEveryFields").classList.toggle("hidden", mode !== "every");
+    updateRemoveSummary();
+  }
+
+  function runRemove() {
+    var file = state.remove;
+    if (!file || !file.path) return;
+    var mode = removeModeValue();
+    var spec = { mode: mode };
+    if (mode === "selected") {
+      spec.pages = el("removePages").value.trim();
+    } else {
+      spec.every = Math.max(2, Math.round(numeric("removeEvery", 2)));
+    }
+    var numbering = el("removeNumber").checked;
+    var options = collectOptions();
+    if (numbering && options.template.indexOf("{n") === -1) {
+      showError("Format numeru musi zawierać znacznik {n}, np. „{n} / {total}”.");
+      return;
+    }
+
+    clearError();
+    el("resultCard").classList.add("hidden");
+    setBusy(true, "Usuwam strony...");
+    api("/api/remove", {
+      path: file.path,
+      spec: spec,
+      number: numbering,
+      options: options
+    }).then(function (result) {
+      return result.staged ? downloadResult(result) : result;
+    }).then(function (result) {
+      showRemoveResult(result);
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      setBusy(false);
+    });
+  }
+
+  function showRemoveResult(result) {
+    resetResult();
+    state.lastResult = result;
+    el("resultCard").classList.remove("hidden");
+    var numbering = result.numbered
+      ? ", numeracja " + result.first_number + "-" + result.last_number
+      : "";
+    var sub = "Usunięto " + result.removed_count + " " + pageWord(result.removed_count) +
+      ", zostało " + result.page_count_after + " " + pageWord(result.page_count_after) +
+      numbering + ".";
+    if (result.uploaded) {
+      el("resultTitle").textContent = "Gotowe — plik pobrany";
+      el("resultSub").textContent = sub + " Plik zapisano w folderze Pobrane.";
+      el("resultPath").textContent = result.output_name;
+      el("revealBtn").classList.add("hidden");
+      el("openBtn").classList.add("hidden");
+    } else {
+      el("resultTitle").textContent = "Gotowe";
+      el("resultSub").textContent = sub;
+      el("resultPath").textContent = result.output;
+      el("revealBtn").classList.remove("hidden");
+      el("openBtn").classList.remove("hidden");
+    }
+    el("resultCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  el("removeDropzone").addEventListener("click", pickRemoveFile);
+  el("removeDropzone").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pickRemoveFile(); }
+  });
+  el("removeFileInput").addEventListener("change", function () {
+    var file = el("removeFileInput").files && el("removeFileInput").files[0];
+    if (file) setRemoveFromFile(file);
+    el("removeFileInput").value = "";
+  });
+  ["dragenter", "dragover"].forEach(function (type) {
+    el("removeDropzone").addEventListener(type, function (event) {
+      if (!event.dataTransfer) return;
+      event.preventDefault();
+      el("removeDropzone").classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    el("removeDropzone").addEventListener(type, function () {
+      el("removeDropzone").classList.remove("dragover");
+    });
+  });
+  el("removeDropzone").addEventListener("drop", function (event) {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var file = event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) setRemoveFromFile(file);
+  });
+
+  document.querySelectorAll('input[name="removeMode"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      applyRemoveMode();
+      scheduleSave();
+    });
+  });
+  ["removePages", "removeEvery"].forEach(function (id) {
+    el(id).addEventListener("input", function () {
+      updateRemoveSummary();
+      scheduleSave();
+    });
+  });
+  el("removeNumber").addEventListener("change", function () {
+    updateRemoveSummary();
+    scheduleSave();
+  });
+
   // --- podgląd --------------------------------------------------------------
   function previewTarget() {
     if (state.mode === "folder") return null;
@@ -2323,13 +2682,16 @@
     dropzone.classList.toggle("busy", busy);
     var inSplice = state.mode === "splice";
     var inSplit = state.mode === "split";
-    el("progress").classList.toggle("hidden", !busy || inSplice || inSplit);
+    var inRemove = state.mode === "remove";
+    el("progress").classList.toggle("hidden", !busy || inSplice || inSplit || inRemove);
     el("spliceProgress").classList.toggle("hidden", !busy || !inSplice);
     el("splitProgress").classList.toggle("hidden", !busy || !inSplit);
+    el("removeProgress").classList.toggle("hidden", !busy || !inRemove);
     if (text) {
       el("progressText").textContent = text;
       el("spliceProgressText").textContent = text;
       el("splitProgressText").textContent = text;
+      el("removeProgressText").textContent = text;
     }
     document.querySelectorAll("button").forEach(function (button) {
       if (button !== runBtn) button.disabled = busy;
@@ -2337,10 +2699,12 @@
     var ready = state.mode === "file" ? !!state.path
       : state.mode === "folder" ? (!!state.folder && state.folder.pdf_count > 0)
       : state.mode === "splice" ? !!(state.splice.main && state.splice.inserts.length)
-      : !!state.split.path;
+      : state.mode === "split" ? !!state.split.path
+      : !!state.remove.path;
     runBtn.disabled = busy || !ready;
     spliceRunBtn.disabled = busy || !state.spliceReady;
     splitRunBtn.disabled = busy || !state.splitReady;
+    removeRunBtn.disabled = busy || !state.removeReady;
     prevBtn.disabled = busy || !state.previewTotal || (state.previewPage || 1) <= 1;
     nextBtn.disabled = busy || !state.previewTotal || state.previewPage >= state.previewTotal;
   }
@@ -2350,6 +2714,7 @@
     if (state.mode === "folder") return runFolder();
     if (state.mode === "splice") return runSplice();
     if (state.mode === "split") return runSplit();
+    if (state.mode === "remove") return runRemove();
 
     if (!state.path) return;
     clearError();
@@ -2521,6 +2886,7 @@
   runBtn.addEventListener("click", run);
   spliceRunBtn.addEventListener("click", run);
   splitRunBtn.addEventListener("click", run);
+  removeRunBtn.addEventListener("click", run);
   el("againBtn").addEventListener("click", function () { resetFile(); pickNative(); });
 
   el("revealBtn").addEventListener("click", function () {
@@ -2602,6 +2968,7 @@
   renderInserts();
   updateSpliceSummary();
   applySplitMode();
+  applyRemoveMode();
 
   fetch("/api/health").then(function (r) { return r.json(); }).then(function (info) {
     canPick = !!info.can_pick;

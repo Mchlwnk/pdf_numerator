@@ -27,13 +27,13 @@ Oczekiwana suma:
 
 ## Co nowego w {{VERSION}}
 
-- **podział „po wybranych stronach" (domyślny)** — np. `5` daje `1-5` i `6-koniec`,
-  a `5,10` dzieli na trzy pliki,
-- **bez ZIP-a** — wszystkie części zapisują się osobno w katalogu źródłowym; przy
-  przeciągniętym pliku program prosi o folder docelowy,
-- **nazwy od numerów stron**: `1-5_nazwa.pdf`, `12_nazwa.pdf`,
-- opcje podziału w jednej kolumnie (radio buttony pionowo),
-- dzielenie, składanie dokumentów, tryb folderu i jedna instancja programu,
+- **nowy tryb „Usuń strony"** — usuwanie wybranych stron (`3,5-7`) albo co X-tej strony
+  (`2` usuwa 2, 4, 6…); podsumowanie pokazuje, ile stron zniknie, a ile zostanie,
+- **opcjonalna numeracja po usunięciu** — bez numeracji powstaje `nazwa_bez-stron.pdf`,
+  z numeracją `nazwa_numerowany.pdf`,
+- walidacja: nie można usunąć wszystkich stron, zakresy poza dokumentem są odrzucane,
+- podział PDF: bez ZIP-a, nazwy `1-5_nazwa.pdf`, domyślny tryb „po wybranych stronach",
+- łączenie PDF-ów: przeciąganie kolejności, „Wszystkie na końcu", „Sortuj wg nazwy",
 - **wersja testowa** — stabilna pozostaje 0.5.3.
 
 ## Najważniejsze funkcje

@@ -23,6 +23,8 @@ Kod na licencji MIT, całość (z PyMuPDF) na AGPL-3.0 — szczegóły w [LICENS
   lub wyłączyć,
 - **dzielenie PDF** - podziel dokument na osobne pliki: każda strona osobno, co X stron
   albo według własnych numerów stron (każdy zakres = jeden plik),
+- **usuwanie stron** - usuń wybrane strony (np. `3,5-7`) albo co X-tą stronę; wynik można
+  od razu ponumerować,
 - **style cyfr** - arabskie, rzymskie (`i, ii, III`) i litery (`a, b`), także **osobna
   numeracja dodatku** (np. treść 1–20, dodatek i–v),
 - **maskowanie starego numeru** - biały prostokąt w miejscu nowego numeru,
@@ -85,6 +87,10 @@ i w stopce strony.
   osobno, co X stron albo własne zakresy (`1-3,4-6,7-9`). Nazwy plików zaczynają się od
   numerów stron: `1-5_nazwa.pdf`. Części zapisują się obok oryginału; przy przeciągniętym
   pliku program pyta o folder docelowy (bez ZIP-a).
+- **Usuń strony** — usuwasz wybrane strony (`3,5-7`) albo co X-tą stronę (`2` usuwa
+  2, 4, 6…). Checkbox „numeruj strony po usunięciu” pozwala od razu ponumerować wynik;
+  bez numeracji powstaje `nazwa_bez-stron.pdf`, z numeracją `nazwa_numerowany.pdf`.
+  Program nie pozwoli usunąć wszystkich stron.
 
 W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
 kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,
@@ -130,6 +136,7 @@ numerator/
   core.py      # numerowanie (PyMuPDF), plan numeracji, podgląd, zapis atomowy
   assemble.py  # wstawianie i zastępowanie stron (składanie dokumentu)
   split.py     # dzielenie dokumentu na kilka plików
+  remove.py    # usuwanie stron
   options.py   # NumberOptions, zakresy stron, style cyfr, walidacja i szablony
   paths.py     # nazwy plików wynikowych, ochrona oryginału
   batch.py     # numerowanie całego folderu + raport
