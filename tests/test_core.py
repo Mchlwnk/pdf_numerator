@@ -1223,6 +1223,89 @@ def main() -> int:
                           not check_doc[0].get_images(),
                           str(check_doc[0].get_images()))
 
+        print("[25] tło pod napisem i obrazem")
+        background_src = tmp / "tlo.pdf"
+        background_doc = pymupdf.open()
+        background_page = background_doc.new_page(width=300, height=200)
+        background_page.draw_rect(pymupdf.Rect(50, 50, 250, 150), color=None,
+                                  fill=(1, 0, 0), width=0)
+        background_doc.save(background_src)
+        background_doc.close()
+
+        def pixel_at(page: pymupdf.Page, x: int, y: int):
+            rendered = page.get_pixmap(dpi=72, alpha=False)
+            return rendered.pixel(x, y)
+
+        with EditorSession(background_src) as background_session:
+            background_session.add_text(
+                1, x=80, y=80, text="Nowy", font_size=14,
+                background=True, background_color="#ffffff", background_padding=4,
+            )
+            with pymupdf.open(background_session.working) as check_doc:
+                page_check = check_doc[0]
+                color = pixel_at(page_check, 78, 78)
+                outside = pixel_at(page_check, 60, 60)
+                check("tło: napis dodany", "Nowy" in page_check.get_text(),
+                      repr(page_check.get_text()))
+                check("tło: biała zasłona pod napisem",
+                      all(channel > 245 for channel in color), str(color))
+                check("tło: reszta strony bez zmian",
+                      outside[0] > 200 and outside[1] < 60, str(outside))
+
+            stored = background_session.store_image("logo.png", image_bytes)
+            background_session.add_image(
+                1, x=150, y=80, width=40, image_id=stored.id,
+                background=True, background_color="#00ff00", background_padding=5,
+            )
+            with pymupdf.open(background_session.working) as check_doc:
+                page_check = check_doc[0]
+                green = pixel_at(page_check, 147, 77)
+                outside = pixel_at(page_check, 135, 70)
+                check("tło: zielona zasłona pod obrazem",
+                      green[1] > 200 and green[0] < 60 and green[2] < 60, str(green))
+                check("tło: obraz nadal poza zasłoną",
+                      outside[0] > 200 and outside[1] < 60, str(outside))
+
+        rotated_background_src = tmp / "tlo-obrot.pdf"
+        rotated_background_doc = pymupdf.open()
+        rotated_background_page = rotated_background_doc.new_page(width=300, height=200)
+        rotated_background_page.draw_rect(rotated_background_page.rect, color=None,
+                                          fill=(1, 0, 0), width=0)
+        rotated_background_page.set_rotation(90)
+        rotated_background_doc.save(rotated_background_src)
+        rotated_background_doc.close()
+        with EditorSession(rotated_background_src) as rotated_background_session:
+            rotated_background_session.add_text(
+                1, x=60, y=60, text="Obrót", font_size=14,
+                background=True, background_color="#ffffff", background_padding=5,
+            )
+            with pymupdf.open(rotated_background_session.working) as check_doc:
+                page_check = check_doc[0]
+                inside = pixel_at(page_check, 57, 57)
+                outside = pixel_at(page_check, 20, 20)
+                check("tło: zasłona na stronie obróconej",
+                      all(channel > 245 for channel in inside), str(inside))
+                check("tło: obrót poza zasłoną",
+                      outside[0] > 200 and outside[1] < 60, str(outside))
+
+        with EditorSession(background_src) as bad_background_session:
+            for label, action in (
+                ("ujemny margines tła", lambda: bad_background_session.add_text(
+                    1, x=10, y=10, text="X", background=True,
+                    background_padding=-1)),
+                ("za duży margines tła", lambda: bad_background_session.add_text(
+                    1, x=10, y=10, text="X", background=True,
+                    background_padding=101)),
+                ("zły kolor tła", lambda: bad_background_session.add_text(
+                    1, x=10, y=10, text="X", background=True,
+                    background_color="czerwony")),
+            ):
+                try:
+                    action()
+                    check(f"tło: {label}", False, "brak wyjątku")
+                except EditorError:
+                    check(f"tło: {label}", True)
+
     print()
     if failures:
         print(f"NIEPOWODZENIA: {failures}")

@@ -36,6 +36,8 @@ Oczekiwana suma:
 - **dodawanie tekstu** — wybierasz miejsce na stronie, rozmiar i kolor napisu,
 - **dodawanie obrazów** — logo, podpis lub pieczątka: PNG, JPEG, BMP, GIF, TIFF, WebP;
   wybierasz szerokość, widzisz podgląd na stronie i wstawiasz jednym kliknięciem,
+- **zasłona tła** — napis lub obraz można wstawić z prostokątem w kolorze tła (domyślnie
+  białym) i marginesem; przydatne w PDF-ach z wieloma warstwami,
 - **usuwanie elementów** — klikasz tekst, obraz albo grafikę i usuwasz tylko ten element,
 - **cofanie do 30 kroków** i „Odrzuć zmiany" przywracające stan z chwili otwarcia,
 - zapis tworzy `nazwa_edytowany.pdf` — oryginał zawsze zostaje nietknięty,

@@ -690,6 +690,9 @@ def _make_handler(app: LocalApp):
                 font=str(data.get("font") or ""),
                 bold=_bool_field(data, "bold"),
                 italic=_bool_field(data, "italic"),
+                background=_bool_field(data, "background"),
+                background_color=str(data.get("background_color") or "#ffffff"),
+                background_padding=_float_field(data, "background_padding", 2.0),
             )
             log.info("Edytor: dodano tekst na stronie %s", page_number)
             return self._json({
@@ -721,6 +724,9 @@ def _make_handler(app: LocalApp):
                 y=_float_field(data, "y", 0.0),
                 width=_float_field(data, "width", 120.0),
                 image_id=image_id,
+                background=_bool_field(data, "background"),
+                background_color=str(data.get("background_color") or "#ffffff"),
+                background_padding=_float_field(data, "background_padding", 2.0),
             )
             log.info("Edytor: wstawiono obraz na stronie %s", page_number)
             return self._json({

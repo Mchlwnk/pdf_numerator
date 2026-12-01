@@ -107,10 +107,13 @@ i w stopce strony.
   logo, podpis albo pieczątkę: wybierasz plik (PNG, JPEG, BMP, GIF, TIFF, WebP), ustawiasz
   szerokość i klikasz miejsce na stronie — przed wstawieniem widać półprzezroczysty
   podgląd. Czwarty tryb („Usuń element”) usuwa kliknięty tekst, obraz albo grafikę,
-  nie ruszając pozostałych warstw. Każdą zmianę można cofnąć (do 30 kroków) albo odrzucić
-  wszystkie. Zapis tworzy `nazwa_edytowany.pdf` obok oryginału. To celowo prosty edytor
-  — bez przesuwania obiektów i edycji skanów. Nowy tekst z polskimi znakami jest osadzany
-  czcionką DejaVu Sans, więc naprawia brakujące znaki w oryginale.
+  nie ruszając pozostałych warstw. Zarówno napis, jak i obraz można wstawić z **zasłoną
+  w kolorze tła** (domyślnie białą) — checkbox „zasłoń tło” przykrywa stary tekst lub
+  grafikę, co pomaga w PDF-ach z wieloma warstwami. Każdą zmianę można cofnąć (do 30
+  kroków) albo odrzucić wszystkie. Zapis tworzy `nazwa_edytowany.pdf` obok oryginału.
+  To celowo prosty edytor — bez przesuwania obiektów i edycji skanów. Nowy tekst
+  z polskimi znakami jest osadzany czcionką DejaVu Sans, więc naprawia brakujące znaki
+  w oryginale.
 
 W trybie składania lista plików ma dodatkowe udogodnienia: **przeciąganie wierszy** zmienia
 kolejność, „Wszystkie na końcu" ustawia pliki jeden po drugim na końcu dokumentu,

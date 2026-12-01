@@ -853,6 +853,23 @@
               <input type="color" id="editorAddColor" value="#000000">
             </div>
           </div>
+          <div class="field">
+            <label class="checkline">
+              <input type="checkbox" id="editorTextBackground">
+              <span>zasłoń tło pod napisem</span>
+            </label>
+            <div class="hint">Przydatne, gdy pod spodem jest stary tekst lub grafika.</div>
+          </div>
+          <div class="row hidden" id="editorTextBackgroundFields">
+            <div class="field">
+              <label class="label" for="editorTextBgColor">Kolor zasłony</label>
+              <input type="color" id="editorTextBgColor" value="#ffffff">
+            </div>
+            <div class="field">
+              <label class="label" for="editorTextBgPadding">Margines (pt)</label>
+              <input type="number" id="editorTextBgPadding" min="0" max="100" step="1" value="2">
+            </div>
+          </div>
           <div class="editor-selected" id="editorAddPoint">Kliknij miejsce na stronie, w którym ma pojawić się tekst.</div>
           <div class="actions">
             <button class="primary" id="editorAddBtn" disabled>Dodaj tekst</button>
@@ -873,6 +890,23 @@
             <div class="field">
               <label class="label" for="editorImageWidth">Szerokość (pt)</label>
               <input type="number" id="editorImageWidth" min="5" max="2000" step="5" value="120">
+            </div>
+          </div>
+          <div class="field">
+            <label class="checkline">
+              <input type="checkbox" id="editorImageBackground">
+              <span>zasłoń tło pod obrazem</span>
+            </label>
+            <div class="hint">Przydatne przy podpisach i pieczątkach na dokumentach z warstwami.</div>
+          </div>
+          <div class="row hidden" id="editorImageBackgroundFields">
+            <div class="field">
+              <label class="label" for="editorImageBgColor">Kolor zasłony</label>
+              <input type="color" id="editorImageBgColor" value="#ffffff">
+            </div>
+            <div class="field">
+              <label class="label" for="editorImageBgPadding">Margines (pt)</label>
+              <input type="number" id="editorImageBgPadding" min="0" max="100" step="1" value="2">
             </div>
           </div>
           <div class="editor-selected" id="editorImagePoint">Wybierz obraz, a potem kliknij miejsce na stronie.</div>
@@ -3502,6 +3536,10 @@
       setEditorTool("select");
       applyEditorPage(result.page);
       resetEditorImage();
+      ["editorTextBackground", "editorImageBackground"].forEach(function (id) {
+        el(id).checked = false;
+        el(id + "Fields").classList.add("hidden");
+      });
     }).catch(function (error) {
       showError(error.message);
     }).then(function () {
@@ -3611,7 +3649,10 @@
       y: point.y,
       text: text,
       font_size: clamp(numeric("editorFontSize", 12), 4, 200),
-      color: el("editorAddColor").value
+      color: el("editorAddColor").value,
+      background: el("editorTextBackground").checked,
+      background_color: el("editorTextBgColor").value,
+      background_padding: clamp(numeric("editorTextBgPadding", 2), 0, 100)
     }, "Dodaję tekst...", "Dodano tekst na stronie " + page.page_number + ".").then(
       function (result) {
         if (result) el("editorAddText").value = "";
@@ -3770,7 +3811,10 @@
       x: point.x,
       y: point.y,
       width: clamp(numeric("editorImageWidth", 120), 5, 2000),
-      image: imageId
+      image: imageId,
+      background: el("editorImageBackground").checked,
+      background_color: el("editorImageBgColor").value,
+      background_padding: clamp(numeric("editorImageBgPadding", 2), 0, 100)
     }, "Wstawiam obraz...", "Wstawiono obraz na stronie " + page.page_number + ".");
   }
 
@@ -3821,6 +3865,12 @@
   el("editorImageWidth").addEventListener("input", function () {
     if (state.editor.imagePoint) updateEditorGhost();
     updateEditorControls();
+  });
+  [["editorTextBackground", "editorTextBackgroundFields"],
+   ["editorImageBackground", "editorImageBackgroundFields"]].forEach(function (entry) {
+    el(entry[0]).addEventListener("change", function () {
+      el(entry[1]).classList.toggle("hidden", !el(entry[0]).checked);
+    });
   });
   el("editorImageBtn").addEventListener("click", editorAddImage);
   el("editorDeleteBtn").addEventListener("click", deleteEditorElement);

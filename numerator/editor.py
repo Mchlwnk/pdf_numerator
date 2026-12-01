@@ -37,6 +37,9 @@ MAX_IMAGE_SIDE = 12_000
 MAX_IMAGE_PIXELS = 25_000_000
 MIN_IMAGE_WIDTH = 5.0
 MAX_IMAGE_WIDTH = 2_000.0
+MIN_BACKGROUND_PADDING = 0.0
+MAX_BACKGROUND_PADDING = 100.0
+DEFAULT_BACKGROUND_PADDING = 2.0
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp")
 ELEMENT_KINDS = ("text", "image", "drawing")
 
@@ -281,6 +284,9 @@ class EditorSession:
         font: str = "",
         bold: bool = False,
         italic: bool = False,
+        background: bool = False,
+        background_color: str = "#ffffff",
+        background_padding: float = DEFAULT_BACKGROUND_PADDING,
     ) -> None:
         """Wstawia napis; ``x, y`` to lewy górny róg tekstu w układzie wyświetlania."""
         text = _clean_text(text)
@@ -290,6 +296,9 @@ class EditorSession:
         rgb = _rgb(color)
         start_x = _finite(x, "Położenie X")
         start_y = _finite(y, "Położenie Y")
+        background_settings = _background_settings(
+            background, background_color, background_padding
+        )
 
         def mutate(doc: pymupdf.Document) -> None:
             page = doc[_page_index(page_number, doc.page_count)]
@@ -300,9 +309,28 @@ class EditorSession:
             ascent = _ascent(text, font, bold, italic) * size
             line_height = size * 1.25
 
+            lines = []
+            max_width = 0.0
+            last_index = 0
             for line_number, line in enumerate(text.split("\n")):
                 if not line:
                     continue
+                lines.append((line_number, line))
+                max_width = max(max_width, _text_width(line, size, font, bold, italic))
+                last_index = line_number
+
+            if background_settings is not None:
+                background_rgb, padding = background_settings
+                descent = _descent(text, font, bold, italic) * size
+                box = pymupdf.Rect(
+                    left - padding,
+                    top - padding,
+                    left + max_width + padding,
+                    top + ascent + last_index * line_height + descent + padding,
+                )
+                _draw_background(page, box, background_rgb)
+
+            for line_number, line in lines:
                 baseline_y = top + ascent + line_number * line_height
                 if baseline_y > height + line_height:
                     break
@@ -369,6 +397,9 @@ class EditorSession:
         y: float,
         width: float,
         image_id: str,
+        background: bool = False,
+        background_color: str = "#ffffff",
+        background_padding: float = DEFAULT_BACKGROUND_PADDING,
     ) -> None:
         """Wstawia obraz; ``x, y`` to lewy górny róg, ``width`` - szerokość w punktach."""
         start_x = _finite(x, "Położenie X")
@@ -381,6 +412,9 @@ class EditorSession:
             )
         if not isinstance(image_id, str) or not image_id:
             raise EditorError("Najpierw wybierz obraz do wstawienia.")
+        background_settings = _background_settings(
+            background, background_color, background_padding
+        )
 
         with self._lock:
             self._ensure_open()
@@ -403,6 +437,14 @@ class EditorSession:
 
             left = min(max(start_x, 0.0), max(page_width - image_width, 0.0))
             top = min(max(start_y, 0.0), max(page_height - image_height, 0.0))
+            if background_settings is not None:
+                background_rgb, padding = background_settings
+                _draw_background(page, pymupdf.Rect(
+                    left - padding,
+                    top - padding,
+                    left + image_width + padding,
+                    top + image_height + padding,
+                ), background_rgb)
             first = pymupdf.Point(left, top) * page.derotation_matrix
             second = pymupdf.Point(left + image_width,
                                    top + image_height) * page.derotation_matrix
@@ -656,6 +698,26 @@ def _rgb(value: str) -> tuple[float, float, float]:
         raise EditorError(str(exc)) from exc
 
 
+def _background_settings(background: bool, color: str,
+                         padding: float) -> tuple[tuple[float, float, float], float] | None:
+    if not background:
+        return None
+    rgb = _rgb(color or "#ffffff")
+    pad = _finite(padding, "Margines tła")
+    if not MIN_BACKGROUND_PADDING <= pad <= MAX_BACKGROUND_PADDING:
+        raise EditorError(
+            f"Margines tła musi mieścić się w zakresie "
+            f"{MIN_BACKGROUND_PADDING:g}-{MAX_BACKGROUND_PADDING:g} pt."
+        )
+    return rgb, pad
+
+
+def _draw_background(page: pymupdf.Page, display_rect: pymupdf.Rect,
+                     rgb: tuple[float, float, float]) -> None:
+    target = pymupdf.Rect(display_rect) * page.derotation_matrix
+    page.draw_rect(target, color=None, fill=rgb, width=0, overlay=True)
+
+
 def _color_hex(value: int) -> str:
     return f"#{(value >> 16) & 0xFF:02x}{(value >> 8) & 0xFF:02x}{value & 0xFF:02x}"
 
@@ -743,6 +805,11 @@ def _text_width(text: str, size: float, font: str, bold: bool, italic: bool) -> 
 def _ascent(text: str, font: str, bold: bool, italic: bool) -> float:
     _, _, loaded = _text_font(text, font, bold, italic)
     return loaded.ascender
+
+
+def _descent(text: str, font: str, bold: bool, italic: bool) -> float:
+    _, _, loaded = _text_font(text, font, bold, italic)
+    return max(0.0, -loaded.descender)
 
 
 def _insert_text(page: pymupdf.Page, point: pymupdf.Point, text: str, size: float,

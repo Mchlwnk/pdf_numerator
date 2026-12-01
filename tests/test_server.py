@@ -661,6 +661,15 @@ def main() -> int:
             image_added = json.loads(body)
             check("edytor: wstawianie obrazu przez API",
                   status == 200 and image_added["page"]["can_undo"] is True, body[:200])
+            status, _, body = call(base + "/api/editor/add", payload={
+                "page": 1, "x": 80, "y": 130, "text": "Z tłem", "font_size": 12,
+                "background": True, "background_color": "#ffffff",
+                "background_padding": 3,
+            })
+            background_text = json.loads(body)
+            check("edytor: tekst z tłem przez API", status == 200 and
+                  "Z tłem" in [span["text"] for span in background_text["page"]["spans"]],
+                  body[:200])
 
             status, _, body = call(base + "/api/editor/save", payload={})
             image_saved = json.loads(body)
