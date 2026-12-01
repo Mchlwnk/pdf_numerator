@@ -48,8 +48,7 @@ Oczekiwana suma:
   z numeracją `nazwa_numerowany.pdf`,
 - walidacja: nie można usunąć wszystkich stron, zakresy poza dokumentem są odrzucane,
 - podział PDF: bez ZIP-a, nazwy `1-5_nazwa.pdf`, domyślny tryb „po wybranych stronach",
-- łączenie PDF-ów: przeciąganie kolejności, „Wszystkie na końcu", „Sortuj wg nazwy",
-- **wersja testowa** — stabilna pozostaje 0.7.0.
+- łączenie PDF-ów: przeciąganie kolejności, „Wszystkie na końcu", „Sortuj wg nazwy".
 
 ## Najważniejsze funkcje
 
